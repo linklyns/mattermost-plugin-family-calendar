@@ -26,13 +26,14 @@ func (p *Plugin) GetSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	userLoc := p.GetUserLocation(user)
+	config := p.getConfiguration()
 
 	now := time.Now()
 	BusinessStartTimeUtc, _ := time.ParseInLocation(
-		BusinessTimeLayout, p.configuration.BusinessStartTime, time.UTC,
+		BusinessTimeLayout, config.BusinessStartTime, time.UTC,
 	)
 	BusinessEndTimeUtc, _ := time.ParseInLocation(
-		BusinessTimeLayout, p.configuration.BusinessEndTime, time.UTC,
+		BusinessTimeLayout, config.BusinessEndTime, time.UTC,
 	)
 
 	// Add new year for new time formatting. Old format is LMT. Now use GMT. Problem with location
@@ -60,7 +61,7 @@ func (p *Plugin) GetSettings(w http.ResponseWriter, r *http.Request) {
 
 	var businessDays []int
 
-	for _, i := range strings.Split(p.configuration.BusinessDays, ",") {
+	for _, i := range strings.Split(config.BusinessDays, ",") {
 		day, err := strconv.Atoi(i)
 		if err != nil {
 			p.API.LogError(err.Error())
@@ -97,7 +98,6 @@ func (p *Plugin) GetSettings(w http.ResponseWriter, r *http.Request) {
 	}
 
 	apiResponse(w, &userSettings)
-	return
 }
 
 func (p *Plugin) UpdateSettings(w http.ResponseWriter, r *http.Request) {
@@ -190,5 +190,4 @@ func (p *Plugin) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 	updateRows.Close()
 
 	apiResponse(w, &requestUserSettings)
-	return
 }

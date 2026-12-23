@@ -1,0 +1,10 @@
+version: "2"
+
+linters:
+  exclusions:
+    rules:
+      # Cleanup and response writes: there is nothing useful to do if these fail.
+      - linters: [errcheck]
+        source: '\.Close\(\)|w\.Write\('
+    paths:
+      - webapp/node_modules

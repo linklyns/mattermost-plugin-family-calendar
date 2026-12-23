@@ -5,7 +5,7 @@ import (
 	"time"
 
 	sq "github.com/Masterminds/squirrel"
-	"github.com/mattermost/mattermost-server/v6/model"
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/teambition/rrule-go"
 )
 
@@ -385,13 +385,13 @@ func (b *Background) getMessageProps(event *Event, processTime time.Time) model.
 		event.Color = &color
 	}
 
-	slackAttachment := model.SlackAttachment{
+	slackAttachment := model.MessageAttachment{
 		Text:  b.getMessageFromEvent(event, processTime),
 		Color: *event.Color,
 	}
 
 	return model.StringInterface{
-		"attachments": []*model.SlackAttachment{&slackAttachment},
+		"attachments": []*model.MessageAttachment{&slackAttachment},
 	}
 }
 

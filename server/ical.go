@@ -9,7 +9,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	ics "github.com/arran4/golang-ical"
 	"github.com/gorilla/mux"
-	"github.com/mattermost/mattermost-server/v6/model"
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/teambition/rrule-go"
 )
 

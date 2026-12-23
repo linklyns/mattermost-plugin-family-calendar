@@ -1,18 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { Client4 } from 'mattermost-redux/client';
-import { UserProfile } from 'mattermost-redux/types/users';
-import { Channel } from 'mattermost-redux/types/channels';
+import React, {useEffect, useState} from 'react';
+import {Client4} from 'mattermost-redux/client';
+import {UserProfile} from 'mattermost-redux/types/users';
+import {Channel} from 'mattermost-redux/types/channels';
 
-import { useDispatch, useSelector } from 'react-redux';
+import {useDispatch, useSelector} from 'react-redux';
 
-import { getCurrentTeamId, getCurrentTeam } from 'mattermost-redux/selectors/entities/teams';
-import { getUserStatuses, makeGetProfilesInChannel } from 'mattermost-redux/selectors/entities/users';
-import { getTeammateNameDisplaySetting } from 'mattermost-redux/selectors/entities/preferences';
-import { getProfilesInChannel } from 'mattermost-redux/actions/users';
+import {getCurrentTeamId, getCurrentTeam} from 'mattermost-redux/selectors/entities/teams';
+import {getUserStatuses, makeGetProfilesInChannel} from 'mattermost-redux/selectors/entities/users';
+import {getTeammateNameDisplaySetting} from 'mattermost-redux/selectors/entities/preferences';
+import {getProfilesInChannel} from 'mattermost-redux/actions/users';
 
 // importing the editor and the plugin from their full paths
 import {
-    Eye24Regular,
     ChatMultiple24Regular,
     Circle20Filled,
     Clock24Regular,
@@ -22,7 +21,7 @@ import {
     PersonAdd24Regular,
     Save16Regular,
     TextDescription24Regular,
-    PeopleTeam24Regular
+    PeopleTeam24Regular,
 } from '@fluentui/react-icons';
 import {
     Button,
@@ -47,37 +46,31 @@ import {
     Tag,
     useId,
     Toast,
-    ToastIntent,
     ToastTitle,
     useToastController,
-    Toaster
+    Toaster,
 } from '@fluentui/react-components';
-import { format, parse, set } from 'date-fns';
-import { InputOnChangeData } from '@fluentui/react-input';
+import {format, parse, parseISO} from 'date-fns';
+import {InputOnChangeData} from '@fluentui/react-input';
 
 import roundToNearestMinutes from 'date-fns/roundToNearestMinutes';
 
-import { GlobalState } from 'mattermost-redux/types/store';
+import {GlobalState} from 'mattermost-redux/types/store';
 
-import { closeEventModal, eventSelected, updateMembersAddedInEvent, updateSelectedEventTime } from 'actions';
-import { getMembersAddedInEvent, getSelectedEventTime, selectIsOpenEventModal, selectSelectedEvent } from 'selectors';
-import { ApiClient } from 'client';
+import {closeEventModal, eventSelected, updateMembersAddedInEvent, updateSelectedEventTime} from 'actions';
+import {getMembersAddedInEvent, getSelectedEventTime, selectIsOpenEventModal, selectSelectedEvent} from 'selectors';
+import {ApiClient} from 'client';
 
 import RepeatEventCustom from './repeat-event';
 
 import CalendarRef from './calendar';
 import TimeSelector from './time-selector';
 import PlanningAssistant from './planning-assistant';
-import EventAlertSelect from "./alert-input";
+import EventAlertSelect from './alert-input';
 import VisibilitySelect from './visibility-input';
 
 interface AddedUserComponentProps {
     user: UserProfile
-}
-
-interface TimeSelectItemsProps {
-    start?: string;
-    end?: string;
 }
 
 type SelectionEvents =
@@ -118,7 +111,8 @@ const EventModalComponent = () => {
     const UserStatusSelector = useSelector(getUserStatuses);
     const selectedEventTime = useSelector(getSelectedEventTime);
 
-    const dispatch = useDispatch();
+    // Also dispatches mattermost-redux thunks, which plain redux types do not cover.
+    const dispatch = useDispatch<any>();
 
     const initialDate = new Date();
 
@@ -139,16 +133,16 @@ const EventModalComponent = () => {
     const [selectedColorStyle, setSelectedColorStyle] = useState('event-color-default');
 
     const [channelsAutocomplete, setChannelsAutocomplete] = useState<Channel[]>([]);
-    const [selectedChannel, setSelectedChannel] = useState({});
+    const [selectedChannel, setSelectedChannel] = useState<Partial<Channel>>({});
     const [selectedChannelText, setSelectedChannelText] = useState('');
 
-    const [selectedVisibility, setSelectedVisibility] = useState('private')
+    const [selectedVisibility, setSelectedVisibility] = useState('private');
 
     const [isPlanningAssistantOpen, setIsPlanningAssistantOpen] = useState(false);
     const inputEventTitleRef = React.useRef<HTMLInputElement>(null);
 
     const getProfilesInChannelSelector = makeGetProfilesInChannel();
-    const profilesInCurrentChannelSelector = (state: GlobalState) => getProfilesInChannelSelector(state, selectedChannel?.id);
+    const profilesInCurrentChannelSelector = (state: GlobalState) => getProfilesInChannelSelector(state, selectedChannel.id || '');
     const profilesInChannel = useSelector(profilesInCurrentChannelSelector);
 
     const usersAddedInEvent = useSelector(getMembersAddedInEvent);
@@ -161,8 +155,8 @@ const EventModalComponent = () => {
     const [repeatOption, setRepeatOption] = useState("Don't repeat");
     const [repeatOptionsSelected, setRepeatOptionsSelected] = useState(['empty']);
 
-    const toasterId = useId("toasterEventForm");
-    const { dispatchToast } = useToastController(toasterId);
+    const toasterId = useId('toasterEventForm');
+    const {dispatchToast} = useToastController(toasterId);
 
     // methods
     const viewEventModalHandleClose = () => {
@@ -210,11 +204,11 @@ const EventModalComponent = () => {
     };
 
     const onStartDateChange = (event: React.ChangeEvent<HTMLInputElement>, data: InputOnChangeData) => {
-        dispatch(updateSelectedEventTime({ start: parse(data.value, 'yyyy-MM-dd', new Date()) }));
+        dispatch(updateSelectedEventTime({start: parse(data.value, 'yyyy-MM-dd', new Date())}));
     };
 
     const onEndDateChange = (event: React.ChangeEvent<HTMLInputElement>, data: InputOnChangeData) => {
-        dispatch(updateSelectedEventTime({ end: parse(data.value, 'yyyy-MM-dd', new Date()) }));
+        dispatch(updateSelectedEventTime({end: parse(data.value, 'yyyy-MM-dd', new Date())}));
     };
 
     const onInputUserAction = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -226,7 +220,7 @@ const EventModalComponent = () => {
     };
 
     const onSelectChannelOption = (event: SelectionEvents, data: OptionOnSelectData) => {
-        channelsAutocomplete.map((option) => {
+        channelsAutocomplete.forEach((option) => {
             if (option.id === data.optionValue) {
                 setSelectedChannel(option);
                 setSelectedChannelText(option.display_name);
@@ -237,7 +231,7 @@ const EventModalComponent = () => {
 
     // Archived channels must never be offered: an event attached to one is invisible
     // to everybody. Mattermost's autocomplete returns them, so filter here.
-    const notArchived = (list) => (list || []).filter((c) => !c.delete_at);
+    const notArchived = (list: Channel[]) => (list || []).filter((c) => !c.delete_at);
 
     const onInputChannelAction = async (event: React.ChangeEvent<HTMLInputElement>) => {
         setSelectedChannelText(event.target.value);
@@ -260,26 +254,40 @@ const EventModalComponent = () => {
             setChannelsAutocomplete(
                 notArchived(mine).filter((c) => c.type === 'O' || c.type === 'P'),
             );
-        } catch (e) {
+        } catch {
             // leave the list as-is; typing still works
         }
     };
 
-    const onChannelOpenChange = (event, data) => {
+    const onChannelOpenChange = (event: unknown, data: {open: boolean}) => {
         if (data.open && selectedChannelText === '') {
             loadMyChannels();
         }
     };
 
-    const onSaveEvent = async () => {
+    // Returns true, after telling the user why, if the server refused a request.
+    const wasRefused = (response: {data?: unknown; message?: string}) => {
+        if (response.data) {
+            return false;
+        }
+        dispatchToast(
+            <Toast>
+                <ToastTitle>{response.message || 'Something went wrong'}</ToastTitle>
+            </Toast>,
+            {intent: 'error'},
+        );
+        setIsSaving(false);
+        return true;
+    };
 
-        if (selectedVisibility === "channel" && Object.keys(selectedChannel).length === 0) {
+    const onSaveEvent = async () => {
+        if (selectedVisibility === 'channel' && Object.keys(selectedChannel).length === 0) {
             dispatchToast(
                 <Toast>
-                    <ToastTitle></ToastTitle>
-                    {'You selected channel visibility but you didn\'t select a channel'} 
+                    <ToastTitle/>
+                    {'You selected channel visibility but you didn\'t select a channel'}
                 </Toast>,
-                { intent: 'error' }
+                {intent: 'error'},
             );
             return;
         }
@@ -299,17 +307,20 @@ const EventModalComponent = () => {
                 descriptionEvent,
                 CurrentTeamId,
                 selectedVisibility,
-                Object.keys(selectedChannel).length !== 0 ? selectedChannel.id : null,
+                Object.keys(selectedChannel).length !== 0 ? selectedChannel.id : undefined,
                 repeat,
                 selectedColor,
                 selectedAlert,
             );
-            CalendarRef.current.getApi().getEventSources()[0].refetch();
+            if (wasRefused(response)) {
+                return;
+            }
+            CalendarRef.current?.getApi().getEventSources()[0].refetch();
             cleanState();
             viewEventModalHandleClose();
         } else {
             const response = await ApiClient.updateEvent(
-                selectedEvent.event.id,
+                selectedEvent?.event?.id as string,
                 titleEvent,
                 format(selectedEventTime.start, 'yyyy-MM-dd') + 'T' + selectedEventTime.startTime + ':00Z',
                 format(selectedEventTime.end, 'yyyy-MM-dd') + 'T' + selectedEventTime.endTime + ':00Z',
@@ -317,12 +328,15 @@ const EventModalComponent = () => {
                 descriptionEvent,
                 CurrentTeamId,
                 selectedVisibility,
-                Object.keys(selectedChannel).length !== 0 ? selectedChannel.id : null,
+                Object.keys(selectedChannel).length !== 0 ? selectedChannel.id : undefined,
                 repeat,
                 selectedColor,
                 selectedAlert,
             );
-            CalendarRef.current.getApi().getEventSources()[0].refetch();
+            if (wasRefused(response)) {
+                return;
+            }
+            CalendarRef.current?.getApi().getEventSources()[0].refetch();
             cleanState();
             viewEventModalHandleClose();
         }
@@ -330,8 +344,11 @@ const EventModalComponent = () => {
     };
 
     const onRemoveEvent = async () => {
-        await ApiClient.removeEvent(selectedEvent.event.id);
-        CalendarRef.current.getApi().getEventSources()[0].refetch();
+        const response = await ApiClient.removeEvent(selectedEvent?.event?.id as string);
+        if (wasRefused(response)) {
+            return;
+        }
+        CalendarRef.current?.getApi().getEventSources()[0].refetch();
         cleanState();
         viewEventModalHandleClose();
     };
@@ -355,12 +372,12 @@ const EventModalComponent = () => {
         let mounted = true;
         if (mounted && selectedEvent?.event?.id != null) {
             setIsLoading(true);
-            ApiClient.getEventById(selectedEvent.event.id).then((data) => {
+            ApiClient.getEventById(selectedEvent.event.id as string).then((data) => {
                 setTitleEvent(data.data.title);
                 setDescriptionEvent(data.data.description);
 
-                const startEventResp: Date = parse(data.data.start, "yyyy-MM-dd'T'HH:mm:ssxxx", new Date());
-                const endEventResp: Date = parse(data.data.end, "yyyy-MM-dd'T'HH:mm:ssxxx", new Date());
+                const startEventResp: Date = parseISO(data.data.start);
+                const endEventResp: Date = parseISO(data.data.end);
                 dispatch(updateSelectedEventTime({
                     start: startEventResp,
                     end: endEventResp,
@@ -413,6 +430,7 @@ const EventModalComponent = () => {
             }
             return user.first_name + ' ' + user.last_name;
         }
+        return user.username;
     };
 
     const repeatOnSelect = (event: SelectionEvents, data: OptionOnSelectData) => {
@@ -428,7 +446,7 @@ const EventModalComponent = () => {
     };
 
     const AddedUserComponent = (props: AddedUserComponentProps) => {
-        let stat = 'unknown';
+        let stat: 'unknown' | 'available' = 'unknown';
         if (UserStatusSelector[props.user.id] === 'online') {
             stat = 'available';
         }
@@ -436,8 +454,8 @@ const EventModalComponent = () => {
         return (<span className='added-user-badge-container'>
             <Persona
                 name={getDisplayUserName(props.user)}
-                avatar={{ color: 'colorful' }}
-                presence={{ status: stat }}
+                avatar={{color: 'colorful'}}
+                presence={{status: stat}}
             />
             <Dismiss12Regular
                 className='added-user-badge-icon-container'
@@ -454,7 +472,10 @@ const EventModalComponent = () => {
             return (<div className='added-users-list'>
                 {
                     usersAddedInEvent.map((user: UserProfile) => {
-                        return <AddedUserComponent user={user} />;
+                        return (<AddedUserComponent
+                            key={user.id}
+                            user={user}
+                                />);
                     })
                 }
             </div>);
@@ -464,10 +485,10 @@ const EventModalComponent = () => {
 
     const RemoveEventButton = () => {
         if (selectedEvent?.event?.id != null) {
-            return (<DialogActions position='star'>
+            return (<DialogActions position='start'>
                 <Button
                     appearance='outline'
-                    icon={<Delete16Regular />}
+                    icon={<Delete16Regular/>}
                     onClick={onRemoveEvent}
                 >
                     {'Remove'}
@@ -496,22 +517,22 @@ const EventModalComponent = () => {
                     open={isPlanningAssistantOpen}
                     onOpenChange={(ev, data) => {
                         setIsPlanningAssistantOpen(data.open);
-                        inputEventTitleRef.current.focus();
+                        inputEventTitleRef.current?.focus();
                     }}
-                /> : null
+                                               /> : null
             }
             <Dialog open={isOpenEventModal}>
                 <DialogSurface>
                     <DialogBody className='event-modal'>
-                        <DialogTitle className='event-modal-title' />
+                        <DialogTitle className='event-modal-title'/>
                         <DialogContent className='modal-container'>
                             <div className='event-color-button'>
                                 <Combobox
                                     onOptionSelect={onSelectColor}
                                     className={`dropdown-color-button ${selectedColorStyle}`}
-                                    style={{ color: selectedColor, borderColor: 'unset' }}
+                                    style={{color: selectedColor, borderColor: 'unset'}}
                                     defaultSelectedOptions={['default']}
-                                    expandIcon={<Circle20Filled className={selectedColorStyle} />}
+                                    expandIcon={<Circle20Filled className={selectedColorStyle}/>}
                                     width='50px'
                                     listbox={{
                                         className: 'dropdown-color-button-listbox',
@@ -522,35 +543,35 @@ const EventModalComponent = () => {
                                         text='default'
                                         className='event-color-items event-color-default'
                                     >
-                                        <i className='icon fa fa-circle' />
+                                        <i className='icon fa fa-circle'/>
                                     </Option>
                                     <Option
                                         key='default'
                                         text='#F2B3B3'
                                         className='event-color-items event-color-red'
                                     >
-                                        <i className='icon fa fa-circle' />
+                                        <i className='icon fa fa-circle'/>
                                     </Option>
                                     <Option
                                         key='default'
                                         text='#FCECBE'
                                         className='event-color-items event-color-yellow'
                                     >
-                                        <i className='icon fa fa-circle' />
+                                        <i className='icon fa fa-circle'/>
                                     </Option>
                                     <Option
                                         key='default'
                                         text='#B6D9C7'
                                         className='event-color-items event-color-green'
                                     >
-                                        <i className='icon fa fa-circle' />
+                                        <i className='icon fa fa-circle'/>
                                     </Option>
                                     <Option
                                         key='default'
                                         text='#B3E1F7'
                                         className='event-color-items event-color-blue'
                                     >
-                                        <i className='icon fa fa-circle' />
+                                        <i className='icon fa fa-circle'/>
                                     </Option>
                                 </Combobox>
                             </div>
@@ -566,10 +587,10 @@ const EventModalComponent = () => {
                                 </Toolbar>
                             </div>
                             <div className='event-title-container'>
-                                <Pen24Regular />
+                                <Pen24Regular/>
                                 <div className='event-input-container'>
                                     {isLoading ? (<Skeleton className='event-input-title'>
-                                        <SkeletonItem />
+                                        <SkeletonItem/>
                                     </Skeleton>) : (<Input
                                         ref={inputEventTitleRef}
                                         type='text'
@@ -579,35 +600,35 @@ const EventModalComponent = () => {
                                         placeholder='Add a title'
                                         value={titleEvent}
                                         onChange={onTitleChange}
-                                    />)}
+                                                    />)}
 
                                 </div>
                             </div>
                             <div className='datetime-container'>
-                                <Clock24Regular />
+                                <Clock24Regular/>
                                 <div className='event-input-container-datetime event-input-container'>
                                     <div className='datetime-group'>
                                         {isLoading ? (<Skeleton className='start-date-input'>
-                                            <SkeletonItem />
+                                            <SkeletonItem/>
                                         </Skeleton>) : (<Input
                                             type='date'
                                             className='start-date-input'
                                             value={format(selectedEventTime?.start, 'yyyy-MM-dd')}
                                             onChange={onStartDateChange}
-                                        />)}
+                                                        />)}
 
                                         {isLoading ? (<Skeleton className='start-date-input'>
-                                            <SkeletonItem />
+                                            <SkeletonItem/>
                                         </Skeleton>) : (<TimeSelector
                                             selected={selectedEventTime.startTime}
-                                            onSelect={(value) => dispatch(updateSelectedEventTime({ startTime: value }))}
-                                        />)}
+                                            onSelect={(value) => dispatch(updateSelectedEventTime({startTime: value}))}
+                                                        />)}
 
                                     </div>
                                     <div className='datetime-group datetime-group-end'>
                                         {isLoading ? (
                                             <Skeleton className='end-date-input'>
-                                                <SkeletonItem />
+                                                <SkeletonItem/>
                                             </Skeleton>
                                         ) :
                                             (<Input
@@ -615,13 +636,13 @@ const EventModalComponent = () => {
                                                 className='end-date-input'
                                                 value={format(selectedEventTime?.end, 'yyyy-MM-dd')}
                                                 onChange={onEndDateChange}
-                                            />)}
+                                             />)}
                                         {isLoading ? (<Skeleton className='end-date-input'>
-                                            <SkeletonItem />
+                                            <SkeletonItem/>
                                         </Skeleton>) : (<TimeSelector
                                             selected={selectedEventTime.endTime}
-                                            onSelect={(value) => dispatch(updateSelectedEventTime({ endTime: value }))}
-                                        />)}
+                                            onSelect={(value) => dispatch(updateSelectedEventTime({endTime: value}))}
+                                                        />)}
 
                                     </div>
 
@@ -629,7 +650,7 @@ const EventModalComponent = () => {
                             </div>
                             <div className='repeat-container'>
                                 {isLoading ? (<Skeleton className='skeleton-dropdown'>
-                                    <SkeletonItem />
+                                    <SkeletonItem/>
                                 </Skeleton>) :
                                     (
                                         <Combobox
@@ -641,7 +662,7 @@ const EventModalComponent = () => {
                                                 key='empty'
                                                 text='empty'
                                             >
-                                                Don't repeat
+                                                Don&apos;t repeat
                                             </Option>
                                             <Option
                                                 key='custom'
@@ -651,16 +672,16 @@ const EventModalComponent = () => {
                                             </Option>
                                         </Combobox>
                                     )}
-                                <RepeatComponent />
+                                <RepeatComponent/>
                             </div>
 
                             <div className='event-channel-container'>
-                                <ChatMultiple24Regular />
+                                <ChatMultiple24Regular/>
                                 <div className='event-channel-input-container'>
                                     <div className='event-input-channel-wrapper'>
                                         {isLoading ? (
                                             <Skeleton className='skeleton-dropdown'>
-                                                <SkeletonItem />
+                                                <SkeletonItem/>
                                             </Skeleton>
                                         ) : (
                                             <Combobox
@@ -691,17 +712,16 @@ const EventModalComponent = () => {
                                         )}
                                     </div>
                                 </div>
-                                <div className="current-team-tag">
-                                <Tag icon={<PeopleTeam24Regular />}>{CurrentTeam?.display_name}</Tag>
+                                <div className='current-team-tag'>
+                                    <Tag icon={<PeopleTeam24Regular/>}>{CurrentTeam?.display_name}</Tag>
                                 </div>
                             </div>
 
                             {
                                 isLoading ?
                                     <Skeleton className='skeleton-dropdown'>
-                                        <SkeletonItem />
-                                    </Skeleton>
-                                    :
+                                        <SkeletonItem/>
+                                    </Skeleton> :
                                     <VisibilitySelect
                                         selected={selectedVisibility}
                                         onSelected={(selected) => setSelectedVisibility(selected)}
@@ -711,33 +731,30 @@ const EventModalComponent = () => {
                             {
                                 isLoading ?
                                     <Skeleton className='skeleton-dropdown'>
-                                        <SkeletonItem />
-                                    </Skeleton>
-                                    :
+                                        <SkeletonItem/>
+                                    </Skeleton> :
                                     <EventAlertSelect
                                         selected={selectedAlert}
                                         onSelected={(selected) => setSelectedAlert(selected)}
                                     />
                             }
 
-
-
                             <div className='event-add-users-container'>
-                                <PersonAdd24Regular />
+                                <PersonAdd24Regular/>
                                 <div className='event-input-container'>
                                     <div className='event-input-users-wrapper'>
                                         {isLoading ? (<Skeleton className='skeleton-dropdown'>
-                                            <SkeletonItem />
+                                            <SkeletonItem/>
                                         </Skeleton>) : (<Combobox
                                             placeholder='Select a user'
                                             checked={false}
                                             selectedOptions={[]}
                                             onChange={onInputUserAction}
                                             onOptionSelect={(event, data) => {
-                                                if (data.optionValue in usersMentionTags) {
+                                                if ((data.optionValue ?? '') in usersMentionTags) {
                                                     dispatch(updateMembersAddedInEvent(profilesInChannel));
                                                 }
-                                                usersAutocomplete.map((user) => {
+                                                usersAutocomplete.forEach((user) => {
                                                     if (user.id === data.optionValue && !usersAddedInEvent.some((u) => u.id === data.optionValue)) {
                                                         dispatch(updateMembersAddedInEvent([...usersAddedInEvent, user]));
                                                     }
@@ -746,20 +763,23 @@ const EventModalComponent = () => {
                                                 setUsersAutocomplete([]);
                                             }}
                                             value={searchUsersInput}
-                                        >
+                                                        >
                                             <OptionGroup label='USERS'>
 
                                                 {usersAutocomplete.map((user) => {
-                                                    let stat = 'unknown';
+                                                    let stat: 'unknown' | 'available' = 'unknown';
                                                     if (UserStatusSelector[user.id] === 'online') {
                                                         stat = 'available';
                                                     }
-                                                    return (<Option text={user.id}>
+                                                    return (<Option
+                                                        key={user.id}
+                                                        text={user.id}
+                                                            >
                                                         <Persona
                                                             name={getDisplayUserName(user)}
                                                             className='user-list-item'
                                                             as='div'
-                                                            presence={{ status: stat }}
+                                                            presence={{status: stat}}
                                                         />
                                                     </Option>);
                                                 })}
@@ -779,7 +799,7 @@ const EventModalComponent = () => {
                                                         return (<Option
                                                             key={key}
                                                             text={key}
-                                                        >
+                                                                >
                                                             {value}
                                                         </Option>);
                                                     })
@@ -791,26 +811,26 @@ const EventModalComponent = () => {
                                 </div>
                             </div>
                             <div className='users-added-container'>
-                                <UsersAddedComponent />
+                                <UsersAddedComponent/>
                             </div>
 
                             <div className='event-description-container'>
-                                <TextDescription24Regular />
+                                <TextDescription24Regular/>
                                 <div className='event-description-input-container'>
-                                    {isLoading ? (<Skeleton className='event-description-input-textarea'><SkeletonItem /></Skeleton>) :
-                                        <Textarea
-                                            placeholder='Add description'
-                                            className='event-description-input-textarea'
-                                            resize='vertical'
-                                            value={descriptionEvent}
-                                            onChange={(event, data) => setDescriptionEvent(data.value)}
-                                        />}
+                                    {isLoading ? (<Skeleton className='event-description-input-textarea'><SkeletonItem/></Skeleton>) :
+                                    <Textarea
+                                        placeholder='Add description'
+                                        className='event-description-input-textarea'
+                                        resize='vertical'
+                                        value={descriptionEvent}
+                                        onChange={(event, data) => setDescriptionEvent(data.value)}
+                                    />}
                                 </div>
 
                             </div>
-                            <Toaster toasterId={toasterId} />
+                            <Toaster toasterId={toasterId}/>
                         </DialogContent>
-                        <RemoveEventButton />
+                        <RemoveEventButton/>
                         <DialogActions position='end'>
                             <DialogTrigger disableButtonEnhancement={true}>
                                 <Button
@@ -824,7 +844,7 @@ const EventModalComponent = () => {
                             <Button
                                 appearance='primary'
                                 onClick={onSaveEvent}
-                                icon={isSaving ? (<Spinner size='tiny' />) : (<Save16Regular />)}
+                                icon={isSaving ? (<Spinner size='tiny'/>) : (<Save16Regular/>)}
                                 disabled={isSaving}
                             >
                                 {'Save'}

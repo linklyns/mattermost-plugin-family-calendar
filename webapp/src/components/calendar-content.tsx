@@ -11,12 +11,13 @@ import {useDispatch, useSelector} from 'react-redux';
 import {DayHeaderContentArg} from '@fullcalendar/core';
 import {getCurrentUser} from 'mattermost-redux/selectors/entities/users';
 
-import {DateSelectArg, EventClickArg} from '@fullcalendar/common';
-import {Calendar, DateRangeType, DayOfWeek, initializeIcons} from '@fluentui/react';
+import {DateSelectArg, EventClickArg} from '@fullcalendar/core';
+import {Calendar, DateRangeType, initializeIcons} from '@fluentui/react';
 
-import {addMonths, format} from 'date-fns';
+import {format} from 'date-fns';
 
 import {eventSelected, openEventModal} from 'actions';
+
 import {id as PluginId} from '../manifest';
 import {CalendarSettings} from '../types/settings';
 import {getCalendarSettings} from '../selectors';
@@ -26,7 +27,7 @@ import getSiteURL from './utils';
 
 initializeIcons();
 
-const eventDataTransformation = (content, response) => {
+const eventDataTransformation = (content: any) => {
     return content.data;
 };
 
@@ -36,11 +37,12 @@ const LeftBarCalendar = () => {
 
     const settings: CalendarSettings = useSelector(getCalendarSettings);
 
-    const onSelectDate = React.useCallback((date: Date, dateRangeArray: Date[]): void => {
+    const onSelectDate = React.useCallback((date: Date): void => {
         setSelectedDate(date);
+
         // Format as YYYY-MM-DD to avoid timezone issues with gotoDate
         const dateString = format(date, 'yyyy-MM-dd');
-        CalendarRef.current.getApi().gotoDate(dateString);
+        CalendarRef.current?.getApi().gotoDate(dateString);
     }, []);
 
     if (settings.isOpenCalendarLeftBar) {
@@ -77,7 +79,7 @@ const CalendarContent = () => {
         const scrollTo: Date = new Date();
         scrollTo.setMinutes(scrollTo.getMinutes() - 30);
         if (now.getDate() === scrollTo.getDate()) {
-            CalendarRef.current.getApi().scrollToTime(format(scrollTo, 'HH:mm'));
+            CalendarRef.current?.getApi().scrollToTime(format(scrollTo, 'HH:mm'));
         }
     }, [user]);
 
@@ -103,8 +105,8 @@ const CalendarContent = () => {
     const onDateTimeSelected = (dateTimeSelectInfo: DateSelectArg) => {
         dispatch(eventSelected({
             event: {
-                start: dateTimeSelectInfo.start.setMinutes(dateTimeSelectInfo.start.getMinutes() + dateTimeSelectInfo.start.getTimezoneOffset()),
-                end: dateTimeSelectInfo.end.setMinutes(dateTimeSelectInfo.end.getMinutes() + dateTimeSelectInfo.end.getTimezoneOffset()),
+                start: new Date(dateTimeSelectInfo.start.setMinutes(dateTimeSelectInfo.start.getMinutes() + dateTimeSelectInfo.start.getTimezoneOffset())),
+                end: new Date(dateTimeSelectInfo.end.setMinutes(dateTimeSelectInfo.end.getMinutes() + dateTimeSelectInfo.end.getTimezoneOffset())),
             },
         }));
         dispatch(openEventModal());

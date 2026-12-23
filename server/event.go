@@ -5,7 +5,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
-	"github.com/mattermost/mattermost-server/v6/model"
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/teambition/rrule-go"
 	"net/http"
 	"time"
@@ -306,7 +306,6 @@ func (p *Plugin) GetEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	apiResponse(w, &events)
-	return
 }
 
 func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
@@ -468,7 +467,6 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	apiResponse(w, &event)
-	return
 }
 
 func (p *Plugin) RemoveEvent(w http.ResponseWriter, r *http.Request) {
@@ -518,8 +516,6 @@ func (p *Plugin) RemoveEvent(w http.ResponseWriter, r *http.Request) {
 	apiResponse(w, map[string]interface{}{
 		"success": true,
 	})
-	return
-
 }
 
 func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
@@ -691,5 +687,4 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	apiResponse(w, &event)
-	return
 }

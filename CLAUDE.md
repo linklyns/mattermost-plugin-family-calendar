@@ -37,7 +37,7 @@ The web calendar page is a bonus.
 
 ## Local development
 
-Needs Go, Node with npm, and Docker.
+Needs Go (see `go.mod`), Node 22 (`.nvmrc`) with npm, golangci-lint 2.x, and Docker.
 
 | Command | What it does |
 |---|---|
@@ -47,6 +47,8 @@ Needs Go, Node with npm, and Docker.
 | `make dev-down` | Stops the dev server and keeps its data |
 | `docker compose down -v` | Stops the dev server and **deletes** its data |
 | `go test ./server/...` | Server tests |
+| `make test` | Server, build tool and webapp tests |
+| `make check-style` | webapp lint and type check, plus golangci-lint |
 
 - Plugin uploads and local mode are enabled. Run mmctl with
   `docker compose exec mattermost mmctl --local <command>`.
@@ -56,21 +58,29 @@ Needs Go, Node with npm, and Docker.
 - The Mattermost image is amd64 only; on Apple silicon it runs under emulation.
 - First run: open http://localhost:8065 and create the first account (it becomes system admin).
 
-## Known problems inherited from upstream
+## Access rules
 
-Found on 2026-12-23 against Mattermost 11.11, not yet fixed:
+Keep these when adding endpoints (`server/access.go`):
 
-- Any logged-in user can read, edit or delete any event by id, private ones included, and can read
-  anyone's busy times (`server/event.go`, `server/schedule.go`).
-- `GET /schedule` panics on an event that runs past midnight, which takes the whole plugin down until
-  Mattermost restarts it.
-- Opening `/calendar` directly (or reloading it) saves events with a blank team. A "Team" event with a
-  blank team is hidden from everyone, its creator included.
-- The first settings save replies with zeros although the values are stored.
-- Reminders are plain text with no buttons; `/cal help` posts nothing.
-- `npm test`, `npm run lint` and `npm run check-types` (in `webapp/`) fail, so `make test` and
-  `make check-style` do too.
-- `npm install` (run by `make dist`) rewrites `webapp/package-lock.json`. Don't commit that by accident.
+- Only the owner can update or delete an event. The owner can always read it.
+- Others can read a channel event if they are in the channel, a team event if they are in the team,
+  and a private event if they are an attendee.
+- An event someone may not see answers 404; one they may see but not change answers 403.
+- Free/busy times are returned only for users who share a team with the requester.
+- Every HTTP handler and background job recovers from panics (`server/recover.go`).
+
+## Known problems
+
+Phase 1 (2026-12-23) fixed the problems found in upstream during setup. Still open:
+
+- Reminders are plain text with no buttons, so nothing can be done from them on mobile.
+- The webapp is built on `mattermost-redux` 5.33, which is no longer maintained. It brings in
+  dependencies with known vulnerabilities (`npm audit --omit=dev`: 2 critical, 1 high, 5 moderate)
+  and one fetched from GitHub over git.
+- On a first visit to `/calendar`, "New event" opens with both times at 00:00. Picking a time slot
+  on the calendar fills them in.
+- The webapp has almost no tests (only the manifest), so check UI changes by hand.
+- `build/` still uses the starter template's module path.
 
 Test accounts on the local server (`alice`, `bob`, `carol`) and their password are noted in
 `dev-accounts.local`, which is not committed.

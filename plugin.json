@@ -7,7 +7,7 @@
     "release_notes_url": "",
     "icon_path": "assets/starter-template-icon.svg",
     "version": "0.7.0",
-    "min_server_version": "7.1.0",
+    "min_server_version": "11.11.0",
     "server": {
         "executables": {
             "linux-amd64": "server/dist/plugin-linux-amd64",
@@ -26,27 +26,27 @@
         "settings": [
             {
                 "key": "BusinessStartTime",
-                "display_name": "Business start time by UTC",
+                "display_name": "Day starts (UTC)",
                 "type": "text",
-                "help_text": "Business start time by UTC for exp: 08:00",
+                "help_text": "When the usual family day begins, as a UTC time such as 08:00. The calendar highlights this part of the day.",
                 "default": "08:00",
                 "placeholder": "08:00"
             },
             {
                 "key": "BusinessEndTime",
-                "display_name": "Business end time by UTC",
+                "display_name": "Day ends (UTC)",
                 "type": "text",
-                "help_text": "Business end time by UTC for exp: 19:00",
+                "help_text": "When the usual family day ends, as a UTC time such as 19:00.",
                 "default": "19:00",
                 "placeholder": "19:00"
             },
             {
                 "key": "BusinessDays",
-                "display_name": "Business days",
+                "display_name": "Days to show",
                 "type": "text",
-                "help_text": "Business days for exp: '1,2,3,4,5' from mon to fri",
-                "default": "1,2,3,4,5",
-                "placeholder": "1"
+                "help_text": "Days of the week the family plans around, as numbers: 0 is Sunday and 6 is Saturday. Other days can be hidden in the calendar.",
+                "default": "0,1,2,3,4,5,6",
+                "placeholder": "0,1,2,3,4,5,6"
             }
         ]
     }

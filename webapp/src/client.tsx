@@ -51,7 +51,7 @@ export declare type UsersScheduleEvent = {
 }
 
 export declare type UsersScheduleResponse = {
-    users: Map<string, UsersScheduleEvent>
+    users: Record<string, UsersScheduleEvent[]>
     available_times: string[]
 }
 

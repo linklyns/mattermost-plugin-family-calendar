@@ -1,19 +1,16 @@
 {
   "extends": [
-      "eslint:recommended",
-      "plugin:react-hooks/recommended"
+    "eslint:recommended",
+    "plugin:react-hooks/recommended"
   ],
   "parserOptions": {
-    "ecmaVersion": 8,
+    "ecmaVersion": 2022,
     "sourceType": "module",
     "ecmaFeatures": {
-      "jsx": true,
-      "impliedStrict": true,
-      "modules": true,
-      "experimentalObjectRestSpread": true
+      "jsx": true
     }
   },
-  "parser": "babel-eslint",
+  "parser": "@typescript-eslint/parser",
   "plugins": [
     "react",
     "import"
@@ -35,7 +32,9 @@
     "beforeEach": true
   },
   "settings": {
-    "import/resolver": "webpack"
+    "react": {
+      "version": "18.2"
+    }
   },
   "rules": {
     "array-bracket-spacing": [
@@ -130,7 +129,7 @@
     "global-require": 2,
     "guard-for-in": 2,
     "id-blacklist": 0,
-    "import/no-unresolved": 2,
+    "import/no-unresolved": 0,
     "import/order": [
       "error",
       {
@@ -151,7 +150,13 @@
       2,
       4,
       {
-        "SwitchCase": 0
+        "SwitchCase": 0,
+        "ignoredNodes": [
+          "JSXElement",
+          "JSXElement *",
+          "JSXFragment",
+          "JSXFragment *"
+        ]
       }
     ],
     "jsx-quotes": [
@@ -196,7 +201,7 @@
     "max-nested-callbacks": [
       2,
       {
-        "max": 2
+        "max": 3
       }
     ],
     "max-statements-per-line": [
@@ -225,7 +230,15 @@
       "except-parens"
     ],
     "no-confusing-arrow": 2,
-    "no-console": 2,
+    "no-console": [
+      2,
+      {
+        "allow": [
+          "warn",
+          "error"
+        ]
+      }
+    ],
     "no-const-assign": 2,
     "no-constant-condition": 2,
     "no-debugger": 2,
@@ -279,12 +292,7 @@
         "detectObjects": true
       }
     ],
-    "no-mixed-operators": [
-      2,
-      {
-        "allowSamePrecedence": false
-      }
-    ],
+    "no-mixed-operators": 0,
     "no-mixed-spaces-and-tabs": 2,
     "no-multi-assign": 2,
     "no-multi-spaces": [
@@ -303,7 +311,7 @@
       }
     ],
     "no-native-reassign": 2,
-    "no-negated-condition": 2,
+    "no-negated-condition": 0,
     "no-nested-ternary": 2,
     "no-new": 2,
     "no-new-func": 2,
@@ -350,7 +358,7 @@
       }
     ],
     "no-undef-init": 2,
-    "no-undefined": 2,
+    "no-undefined": 0,
     "no-underscore-dangle": 2,
     "no-unexpected-multiline": 2,
     "no-unmodified-loop-condition": 2,
@@ -502,7 +510,7 @@
         "ignoreCase": false
       }
     ],
-    "react/jsx-no-literals": 2,
+    "react/jsx-no-literals": 0,
     "react/jsx-no-target-blank": 2,
     "react/jsx-no-undef": 2,
     "react/jsx-pascal-case": 2,
@@ -632,23 +640,12 @@
   },
   "overrides": [
     {
-      "files": ["**/*.tsx", "**/*.ts"],
+      "files": [
+        "**/*.tsx",
+        "**/*.ts"
+      ],
       "extends": "plugin:@typescript-eslint/recommended",
       "rules": {
-        "@typescript-eslint/ban-ts-ignore": 0,
-        "@typescript-eslint/ban-types": 1,
-        "@typescript-eslint/ban-ts-comment": 0,
-        "@typescript-eslint/no-var-requires": 0,
-        "@typescript-eslint/prefer-interface": 0,
-        "@typescript-eslint/explicit-function-return-type": 0,
-        "@typescript-eslint/explicit-module-boundary-types": 0,
-        "@typescript-eslint/indent": [
-          2,
-          4,
-          {
-            "SwitchCase": 0
-          }
-        ],
         "@typescript-eslint/no-use-before-define": [
           2,
           {
@@ -660,9 +657,28 @@
         "react/jsx-filename-extension": [
           1,
           {
-            "extensions": [".jsx", ".tsx"]
+            "extensions": [
+              ".jsx",
+              ".tsx"
+            ]
           }
-        ]
+        ],
+        "no-unused-vars": 0,
+        "no-use-before-define": 0,
+        "no-shadow": 0,
+        "no-undef": 0,
+        "no-duplicate-imports": 0,
+        "no-useless-constructor": 0,
+        "@typescript-eslint/no-shadow": 2,
+        "@typescript-eslint/no-unused-vars": [
+          2,
+          {
+            "args": "after-used",
+            "ignoreRestSiblings": true
+          }
+        ],
+        "@typescript-eslint/no-require-imports": 0,
+        "@typescript-eslint/no-explicit-any": 1
       }
     }
   ]

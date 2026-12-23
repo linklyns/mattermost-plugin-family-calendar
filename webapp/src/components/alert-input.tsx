@@ -1,14 +1,10 @@
-import {Alert24Regular} from "@fluentui/react-icons";
-import {Combobox, Option} from "@fluentui/react-components";
-import React from "react";
+import {Alert24Regular} from '@fluentui/react-icons';
+import {Combobox, Option} from '@fluentui/react-components';
+import React from 'react';
 
 interface EventAlertSelectProps {
     selected: string;
     onSelected: (selected: string) => void;
-}
-
-interface SelectOptionOnChangeData {
-    optionValue: string;
 }
 
 const EventAlertSelect = (props: EventAlertSelectProps) => {
@@ -27,19 +23,22 @@ const EventAlertSelect = (props: EventAlertSelectProps) => {
     const availableAlerts = Object.keys(alertMapping);
 
     return (
-        <div className="event-visibility-container">
-            <Alert24Regular />
-            <div className="event-channel-input-container">
-                <div className="event-input-channel-wrapper">
+        <div className='event-visibility-container'>
+            <Alert24Regular/>
+            <div className='event-channel-input-container'>
+                <div className='event-input-channel-wrapper'>
                     <Combobox
-                        placeholder="Select alert"
+                        placeholder='Select alert'
                         value={alertMapping[props.selected]}
-                        onOptionSelect={(event, data: SelectOptionOnChangeData) => {
-                            props.onSelected(data.optionValue); // update the selected value
+                        onOptionSelect={(event, data) => {
+                            props.onSelected(data.optionValue ?? ''); // update the selected value
                         }}
                     >
                         {availableAlerts.map((option) => (
-                            <Option key={option} value={option}>
+                            <Option
+                                key={option}
+                                value={option}
+                            >
                                 {alertMapping[option]}
                             </Option>
                         ))}

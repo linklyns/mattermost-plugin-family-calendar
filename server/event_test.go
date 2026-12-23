@@ -4,9 +4,9 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jmoiron/sqlx"
-	"github.com/mattermost/mattermost-server/v6/model"
-	"github.com/mattermost/mattermost-server/v6/plugin"
-	"github.com/mattermost/mattermost-server/v6/plugin/plugintest"
+	"github.com/mattermost/mattermost/server/public/model"
+	"github.com/mattermost/mattermost/server/public/plugin"
+	"github.com/mattermost/mattermost/server/public/plugin/plugintest"
 	"github.com/stretchr/testify/assert"
 	"regexp"
 	"testing"
@@ -78,6 +78,7 @@ func TestGetUTCEvents(t *testing.T) {
 		Where(conditions).PlaceholderFormat(sq.Dollar)
 
 	querySql, _, err := queryBuilder.ToSql()
+	assert.NoError(t, err)
 	expectedQuery := dbMock.ExpectQuery(
 		regexp.QuoteMeta(querySql),
 	).WithArgs(session.UserId, session.UserId, "private", sqlRequestTimeStart, sqlRequestTimeEnd, true)

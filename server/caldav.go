@@ -13,7 +13,7 @@ import (
 	ics "github.com/arran4/golang-ical"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
-	"github.com/mattermost/mattermost-server/v6/model"
+	"github.com/mattermost/mattermost/server/public/model"
 )
 
 // CalDAVBackend handles CalDAV operations for Mattermost Calendar
@@ -400,7 +400,7 @@ func (b *CalDAVBackend) calendarPropfindWithEvents() string {
 	buf.WriteString(`<d:multistatus xmlns:d="DAV:" xmlns:cal="urn:ietf:params:xml:ns:caldav" xmlns:cs="http://calendarserver.org/ns/" xmlns:ical="http://apple.com/ns/ical/">`)
 
 	// First, the calendar collection itself
-	buf.WriteString(fmt.Sprintf(`
+	fmt.Fprintf(&buf, `
   <d:response>
     <d:href>%s/calendar/</d:href>
     <d:propstat>
@@ -414,11 +414,11 @@ func (b *CalDAVBackend) calendarPropfindWithEvents() string {
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
-  </d:response>`, b.basePath, time.Now().Unix()))
+  </d:response>`, b.basePath, time.Now().Unix())
 
 	// Then each event
 	for _, event := range events {
-		buf.WriteString(fmt.Sprintf(`
+		fmt.Fprintf(&buf, `
   <d:response>
     <d:href>%s/calendar/%s.ics</d:href>
     <d:propstat>
@@ -429,7 +429,7 @@ func (b *CalDAVBackend) calendarPropfindWithEvents() string {
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
-  </d:response>`, b.basePath, event.Id, eventETag(&event)))
+  </d:response>`, b.basePath, event.Id, eventETag(&event))
 	}
 
 	buf.WriteString(`</d:multistatus>`)
@@ -535,7 +535,7 @@ func (b *CalDAVBackend) handleReport(w http.ResponseWriter, r *http.Request) {
 
 	for _, event := range events {
 		icalData := b.eventToICalendarString(&event, user)
-		buf.WriteString(fmt.Sprintf(`
+		fmt.Fprintf(&buf, `
   <d:response>
     <d:href>%s/calendar/%s.ics</d:href>
     <d:propstat>
@@ -545,7 +545,7 @@ func (b *CalDAVBackend) handleReport(w http.ResponseWriter, r *http.Request) {
       </d:prop>
       <d:status>HTTP/1.1 200 OK</d:status>
     </d:propstat>
-  </d:response>`, b.basePath, event.Id, eventETag(&event), xmlEscape(icalData)))
+  </d:response>`, b.basePath, event.Id, eventETag(&event), xmlEscape(icalData))
 	}
 
 	buf.WriteString(`</d:multistatus>`)
@@ -749,9 +749,7 @@ func (b *CalDAVBackend) eventToICalendarString(event *Event, user *model.User) s
 
 	if event.Recurrent && event.Recurrence != "" {
 		rruleStr := event.Recurrence
-		if strings.HasPrefix(rruleStr, "RRULE:") {
-			rruleStr = rruleStr[6:]
-		}
+		rruleStr = strings.TrimPrefix(rruleStr, "RRULE:")
 		icsEvent.AddRrule(rruleStr)
 	}
 
@@ -927,7 +925,8 @@ func (b *CalDAVBackend) updateEvent(event *Event) error {
 
 func xmlEscape(s string) string {
 	var buf bytes.Buffer
-	xml.EscapeText(&buf, []byte(s))
+	// Writing to a bytes.Buffer cannot fail.
+	_ = xml.EscapeText(&buf, []byte(s))
 	return buf.String()
 }
 

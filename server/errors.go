@@ -1,6 +1,6 @@
 package main
 
-import "github.com/mattermost/mattermost-server/v6/model"
+import "github.com/mattermost/mattermost/server/public/model"
 
 var (
 	NotAuthorizedError = &model.AppError{

@@ -25,7 +25,7 @@ import CalendarRef from './calendar';
 import ICalSettings from './ical-settings';
 
 const HeaderComponent = () => {
-    const dispatch = useDispatch();
+    const dispatch = useDispatch<any>();
     const settings: CalendarSettings = useSelector(getCalendarSettings);
     const [settingsPanelOpen, setSettingsPanelOpen] = useState<boolean>(false);
     const [selectedView, setSelectedView] = useState<string>('timeGridWeek');
@@ -41,7 +41,7 @@ const HeaderComponent = () => {
         {key: 6, text: 'Saturday'},
     ];
 
-    const dayOfWeekByNumber = {
+    const dayOfWeekByNumber: Record<number, string> = {
         0: 'Sunday',
         1: 'Monday',
         2: 'Tuesday',
@@ -85,7 +85,6 @@ const HeaderComponent = () => {
                                 }));
                             }}
                             placeholder='Select day'
-                            options={dropdownDaysOfWeek}
                             selectedOptions={[settings.firstDayOfWeek.toString()]}
                             value={dayOfWeekByNumber[settings.firstDayOfWeek]}
                         >
@@ -100,7 +99,7 @@ const HeaderComponent = () => {
                         </Dropdown>
                         <div className='settings-right-bar-hide-non-working-days'>
                             <Toggle
-                                label='Hide non working days'
+                                label="Hide days we don't plan around"
                                 checked={settings.hideNonWorkingDays}
                                 onChange={(ev, data) => {
                                     if (data === undefined) {

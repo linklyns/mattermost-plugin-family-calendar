@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/gorilla/mux"
 	"github.com/jmoiron/sqlx"
-	"github.com/mattermost/mattermost-server/v6/model"
-	"github.com/mattermost/mattermost-server/v6/plugin"
+	"github.com/mattermost/mattermost/server/public/model"
+	"github.com/mattermost/mattermost/server/public/plugin"
 	"net/http"
 	"sync"
 )
@@ -15,6 +16,11 @@ const (
 	BotUsername    = "calendar"
 	BotDisplayName = "Calendar"
 )
+
+// contextKey keeps this plugin's request context values apart from other packages'.
+type contextKey string
+
+const pluginContextKey contextKey = "pluginRequest"
 
 type Plugin struct {
 	plugin.MattermostPlugin
@@ -56,7 +62,7 @@ func (p *Plugin) SetBotId(botId string) {
 }
 
 func (p *Plugin) FromContext(ctx context.Context) *plugin.Context {
-	c, _ := ctx.Value("pluginRequest").(*plugin.Context)
+	c, _ := ctx.Value(pluginContextKey).(*plugin.Context)
 	return c
 }
 
@@ -85,44 +91,12 @@ func (p *Plugin) OnActivate() error {
 		return err
 	}
 
-	GetBotsResp, GetBotError := p.API.GetBots(&model.BotGetOptions{
-		Page:           0,
-		PerPage:        1000,
-		OwnerId:        "",
-		IncludeDeleted: false,
+	botId, errBot := p.API.EnsureBotUser(&model.Bot{
+		Username:    BotUsername,
+		DisplayName: BotDisplayName,
 	})
-
-	if GetBotError != nil {
-		p.API.LogError(GetBotError.Error())
-		return &model.AppError{
-			Message:       "Can't get bot",
-			DetailedError: GetBotError.Error(),
-		}
-	}
-
-	botId := ""
-
-	for _, bot := range GetBotsResp {
-		if bot.Username == BotUsername {
-			botId = bot.UserId
-		}
-	}
-
-	if botId == "" {
-		createdBot, createBotError := p.API.CreateBot(&model.Bot{
-			Username:    BotUsername,
-			DisplayName: BotDisplayName,
-		})
-		if createBotError != nil {
-			p.API.LogError(createBotError.Error())
-			return &model.AppError{
-				Message:       "Can't create bot",
-				DetailedError: createBotError.Error(),
-			}
-		}
-
-		botId = createdBot.UserId
-
+	if errBot != nil {
+		return fmt.Errorf("can't set up the bot account: %w", errBot)
 	}
 
 	p.SetBotId(botId)
@@ -155,7 +129,7 @@ func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Req
 		"path", r.URL.Path,
 		"user-agent", r.Header.Get("User-Agent"))
 
-	ctx := context.WithValue(r.Context(), "pluginRequest", c)
+	ctx := context.WithValue(r.Context(), pluginContextKey, c)
 	r = r.Clone(ctx)
 	p.router.ServeHTTP(w, r)
 }

@@ -27,7 +27,7 @@ const RepeatFreq = {
     Weekly: 'WEEKLY',
 };
 
-const RepeatByWeekDay = {
+const RepeatByWeekDay: Record<number, string> = {
     0: 'MO',
     1: 'TU',
     2: 'WE',
@@ -39,7 +39,7 @@ const RepeatByWeekDay = {
 
 const RepeatEventCustom = (props: RepeatEventComponentProps) => {
     const [repeatType, setRepeatType] = useState(RepeatFreq.Weekly);
-    const [selectedDays, setSelectedDays] = useState([]);
+    const [selectedDays, setSelectedDays] = useState<string[]>([]);
     const [repeatEvery, setRepeatEvery] = useState(1);
     const didMount = useRef(false);
     const [selectedUntil, setSelectedUntil] = useState<Date>();
@@ -76,7 +76,7 @@ const RepeatEventCustom = (props: RepeatEventComponentProps) => {
     const onDaySelected = (day: number) => {
         const selectedDay = RepeatByWeekDay[day];
         if (selectedDays.includes(selectedDay)) {
-            setSelectedDays(selectedDays.filter((day) => day !== selectedDay));
+            setSelectedDays(selectedDays.filter((item) => item !== selectedDay));
         } else {
             setSelectedDays([...selectedDays, selectedDay]);
         }
@@ -89,11 +89,11 @@ const RepeatEventCustom = (props: RepeatEventComponentProps) => {
     };
 
     // change rrule Type.
-    const onRepeatTypeSelected = (event: React.ChangeEvent<HTMLSelectElement>, data: any) => {
-        setRepeatType(event.target.value);
+    const onRepeatTypeSelected = (_: unknown, data: {value: string}) => {
+        setRepeatType(data.value);
     };
 
-    const onUntilDaySelected = (day: Date, dateRangeArray: Date[]) => {
+    const onUntilDaySelected = (day: Date) => {
         setSelectedUntil(day);
         hideCalendar();
     };
@@ -193,7 +193,7 @@ const RepeatEventCustom = (props: RepeatEventComponentProps) => {
                         setRepeatType(kv[1]);
                         break;
                     case 'INTERVAL':
-                        setRepeatEvery(kv[1]);
+                        setRepeatEvery(Number(kv[1]));
                         break;
                     case 'BYDAY':
                         setSelectedDays(kv[1].split(','));
@@ -234,7 +234,7 @@ const RepeatEventCustom = (props: RepeatEventComponentProps) => {
                     }
                     setRepeatEvery(data.value!);
                 }}
-            /></p>
+                                                                 /></p>
         </div>
         <RepeatTypeSettingsView/>
 
