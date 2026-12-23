@@ -323,18 +323,7 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if errPlace := p.placeEvent(user.Id, &event, nil); errPlace != nil {
-		failResponse(w, errPlace)
-		return
-	}
-
-	event.Id = uuid.New().String()
-
-	now := time.Now().UTC()
-	event.Created = now
-	event.Updated = now
-	event.Owner = user.Id
-
+	// The web form sends the wall-clock time the user picked, in their own zone.
 	loc := p.GetUserLocation(user)
 
 	startDateInLocalTimeZone := time.Date(
@@ -361,6 +350,27 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	event.Start = startDateInLocalTimeZone.In(time.UTC)
 	event.End = endDateInLocalTimeZone.In(time.UTC)
+
+	if errCreate := p.createEvent(user.Id, &event); errCreate != nil {
+		failResponse(w, errCreate)
+		return
+	}
+
+	apiResponse(w, &event)
+}
+
+// createEvent checks where a new event may go and saves it. Its times are instants.
+func (p *Plugin) createEvent(ownerID string, event *Event) error {
+	if errPlace := p.placeEvent(ownerID, event, nil); errPlace != nil {
+		return errPlace
+	}
+
+	event.Id = uuid.New().String()
+
+	now := time.Now().UTC()
+	event.Created = now
+	event.Updated = now
+	event.Owner = ownerID
 
 	if event.Recurrence != "" && len(event.Recurrence) > 0 {
 		event.Recurrent = true
@@ -419,15 +429,13 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 	querySql, sqlArgs, errBuilder := queryBuilder.ToSql()
 	if errBuilder != nil {
 		p.API.LogError(errBuilder.Error())
-		errorResponse(w, CantCreateEvent)
-		return
+		return CantCreateEvent
 	}
 
 	insertRows, errInsert := p.DB.Queryx(querySql, sqlArgs...)
 	if errInsert != nil {
 		p.API.LogError(errInsert.Error())
-		errorResponse(w, CantCreateEvent)
-		return
+		return CantCreateEvent
 	}
 	insertRows.Close()
 
@@ -441,8 +449,7 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		queryAttendees, queryAttArgs, errAttendees := builderAtt.PlaceholderFormat(p.GetDBPlaceholderFormat()).ToSql()
 		if errAttendees != nil {
 			p.API.LogError(errAttendees.Error())
-			errorResponse(w, CantCreateEvent)
-			return
+			return CantCreateEvent
 		}
 		attRows, errInsertAtt := p.DB.Queryx(queryAttendees, queryAttArgs...)
 		if errInsertAtt == nil {
@@ -453,11 +460,10 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	if errInsert != nil {
 		p.API.LogError(errInsert.Error())
-		errorResponse(w, CantCreateEvent)
-		return
+		return CantCreateEvent
 	}
 
-	apiResponse(w, &event)
+	return nil
 }
 
 func (p *Plugin) RemoveEvent(w http.ResponseWriter, r *http.Request) {

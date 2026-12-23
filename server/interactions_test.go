@@ -231,7 +231,7 @@ func TestFamilyCommand(t *testing.T) {
 	for _, text := range []string{"/family", "/family help", "/family nonsense"} {
 		assert.Contains(t, run(env, text).Text, "/family upcoming", text)
 	}
-	for _, stub := range []string{"poll", "signup", "mine"} {
+	for _, stub := range []string{"signup", "mine"} {
 		assert.Contains(t, run(env, "/family "+stub).Text, "coming soon")
 	}
 

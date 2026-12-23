@@ -22,6 +22,7 @@ func (p *Plugin) InitAPI() *mux.Router {
 	// Button taps and dialog submissions
 	r.HandleFunc(actionPath, p.handlePostAction).Methods("POST")
 	r.HandleFunc(dialogPath, p.handleDialog).Methods("POST")
+	r.HandleFunc("/polls", p.CreatePollFromWeb).Methods("POST")
 
 	// iCal token management
 	r.HandleFunc("/ical/token", p.GetICalToken).Methods("GET")

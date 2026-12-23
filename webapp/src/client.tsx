@@ -55,6 +55,21 @@ export declare type UsersScheduleResponse = {
     available_times: string[]
 }
 
+export declare type NewPoll = {
+    channel_id: string
+    title: string
+    description: string
+    options: string
+    deadline: string
+    must_attend: string[]
+}
+
+export declare type CreatePollResponse = {
+    data?: {id: string}
+    errors?: Record<string, string>
+    message?: string
+}
+
 export declare type ApiResponse<Type> = {
     data: Type
 }
@@ -220,6 +235,20 @@ export class ApiClient implements ApiClientInterface {
         );
         const data = await response.json();
         return data.data;
+    }
+
+    static async createPoll(poll: NewPoll): Promise<CreatePollResponse> {
+        const response = await fetch(
+            getSiteURL() + `/plugins/${PluginId}/polls`,
+            Client4.getOptions({
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(poll),
+            }),
+        );
+        return response.json();
     }
 
     static async getUsersSchedule(users: string[], start: string, end: string, slotTime: number): Promise<UsersScheduleResponse> {

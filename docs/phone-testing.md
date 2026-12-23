@@ -53,6 +53,32 @@ To see that the card updates for other people, keep it open on your computer at
 http://localhost:8065 (or the ngrok address) logged in as `alice`, and tap on the phone.
 Under A, the browser on your computer must use the printed address, not `localhost`.
 
+## Date polls
+
+Still on the phone as `bob`, in Town Square:
+
+1. Send `/family poll`. A form opens.
+2. Title `Sunday dinner`. Dates, one per line:
+   ```
+   Sat Jan 9
+   Jan 10 5pm-8pm
+   ```
+   (In 2027, Jan 10 is a Sunday. Writing `Sat Jan 10` is refused and says why.)
+3. Vote by: a date and time a few days ahead, such as `Jan 6 8pm`.
+4. Must attend: pick `alice`. Check that the picker lets you choose people on your phone.
+5. Tap **Post poll**. The card shows one block per date.
+6. Tap **Yes**, then **If needed**, then **No** on a date. The counts change in place.
+7. On your computer as `alice`, tap **Yes** on one date. It gets the star, and the other says it
+   still needs alice.
+8. As `alice`, tap **Lock in**. You are told only bob can, because bob made the poll.
+9. On the phone as `bob`, tap **Lock in**, keep the suggested date and confirm. The buttons go away
+   and an announcement appears with **Add sign-up sheet** (which says it's coming soon).
+10. Open the web calendar and check the event is on that date.
+
+**Reminder** (optional): make another poll with "Vote by" set to tomorrow, two or three minutes
+later than the time now. After that many minutes, people who haven't voted get a direct message
+from **calendar**.
+
 ## Afterwards
 
 Stop ngrok with Ctrl-C if you used it, then make the server local-only again:

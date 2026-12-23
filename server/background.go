@@ -24,6 +24,7 @@ func (b *Background) Start() {
 			return
 		case t := <-b.Ticker.C:
 			b.process(t)
+			b.plugin.sendPollReminders(t)
 		}
 	}
 }
