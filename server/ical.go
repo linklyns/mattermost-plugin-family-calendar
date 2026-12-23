@@ -9,7 +9,7 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	ics "github.com/arran4/golang-ical"
 	"github.com/gorilla/mux"
-	"github.com/mattermost/mattermost-server/v6/model"
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/teambition/rrule-go"
 )
 
@@ -236,6 +236,7 @@ func (p *Plugin) ServeICalFeed(w http.ResponseWriter, r *http.Request) {
 
 	// Update last_used timestamp
 	go func() {
+		defer p.recoverPanic("update token last_used", nil)
 		updateBuilder := sq.Update("calendar_ical_tokens").
 			Set("last_used", time.Now().UTC()).
 			Where(sq.Eq{"token": token}).

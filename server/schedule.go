@@ -5,8 +5,15 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
+)
+
+const (
+	maxScheduleUsers = 50
+	maxScheduleDays  = 31
+	// Events that started this long before the requested range can still overlap it.
+	scheduleLookbackDays = 31
+	slotsPerDay          = 24 * 60 / DefaultSlotTime
 )
 
 type UserScheduleEvent struct {
@@ -20,6 +27,19 @@ type GetScheduleResponse struct {
 	AvailableTimes []string                       `json:"available_times"`
 }
 
+// markBusy marks the slots, counted from windowStart, that the event covers.
+// Parts of the event outside the slots are ignored.
+func markBusy(busy []bool, windowStart, start, end time.Time) {
+	slot := float64(DefaultSlotTime * time.Minute)
+	first := int(math.Floor(float64(start.Sub(windowStart)) / slot))
+	limit := int(math.Ceil(float64(end.Sub(windowStart)) / slot))
+	for i := max(first, 0); i < min(limit, len(busy)); i++ {
+		busy[i] = true
+	}
+}
+
+// GetSchedule returns the busy times of the requested users who share a team with the
+// requester, and the start times in the first day of the range that are free for all.
 func (p *Plugin) GetSchedule(w http.ResponseWriter, r *http.Request) {
 	session, ok := p.sessionFromRequest(w, r)
 	if !ok {
@@ -27,129 +47,104 @@ func (p *Plugin) GetSchedule(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user, err := p.API.GetUser(session.UserId)
-
 	if err != nil {
 		p.API.LogError("can't get user")
 		errorResponse(w, UserNotFound)
 		return
 	}
+	userLoc := p.GetUserLocation(user)
 
 	query := r.URL.Query()
-
-	if query.Get("users") == "" {
-		http.Error(w, "users is required", http.StatusBadRequest)
-		return
-	}
-	if query.Get("start") == "" || query.Get("end") == "" {
-		http.Error(w, "date is required", http.StatusBadRequest)
+	users := strings.Split(query.Get("users"), ",")
+	if query.Get("users") == "" || len(users) > maxScheduleUsers {
+		errorResponse(w, InvalidRequestParams)
 		return
 	}
 
-	// time slot part it event duration in minutes / DefaultSlotTime
+	start, errStart := time.ParseInLocation(EventDateTimeLayout, query.Get("start"), userLoc)
+	end, errEnd := time.ParseInLocation(EventDateTimeLayout, query.Get("end"), userLoc)
+	if errStart != nil || errEnd != nil || !end.After(start) || end.After(start.AddDate(0, 0, maxScheduleDays)) {
+		errorResponse(w, InvalidRequestParams)
+		return
+	}
+
 	slotParts := 1
 	if query.Get("slot_time") != "" {
 		slotTime, errConvert := strconv.Atoi(query.Get("slot_time"))
-		slotParts = int(math.Ceil(float64(slotTime / DefaultSlotTime)))
-		if slotParts <= 0 {
-			slotParts = 1
+		if errConvert != nil || slotTime < 0 || slotTime > 24*60 {
+			errorResponse(w, InvalidRequestParams)
+			return
 		}
-		if errConvert != nil {
-			http.Error(w, "bad slot time request", http.StatusBadRequest)
+		slotParts = max(1, (slotTime+DefaultSlotTime-1)/DefaultSlotTime)
+	}
+
+	requesterTeams, errTeams := p.GetUserTeams(session.UserId)
+	if errTeams != nil {
+		errorResponse(w, errTeams)
+		return
+	}
+
+	usersEvents := make(map[string][]UserScheduleEvent)
+	busy := make([]bool, slotsPerDay)
+
+	for _, userID := range users {
+		if _, done := usersEvents[userID]; done || !p.sharesTeam(session.UserId, requesterTeams, userID) {
+			continue
+		}
+
+		events, errEvents := p.GetUserEventsUTC(userID, userLoc, start.AddDate(0, 0, -scheduleLookbackDays).In(time.UTC), end.In(time.UTC))
+		if errEvents != nil {
+			errorResponse(w, errEvents)
 			return
 		}
 
-	}
-
-	users := strings.Split(query.Get("users"), ",")
-
-	userLoc := p.GetUserLocation(user)
-
-	// start, end event in user request location
-	startEventLocal, _ := time.ParseInLocation(EventDateTimeLayout, query.Get("start"), userLoc)
-	EndEventLocal, _ := time.ParseInLocation(EventDateTimeLayout, query.Get("end"), userLoc)
-
-	usersEvents := make(map[string][]UserScheduleEvent)
-	usersBusyTimes := make([][]bool, 0)
-	usersBusyTimesSync := &sync.Mutex{}
-	wg := &sync.WaitGroup{}
-	wg.Add(len(users))
-
-	for _, userId := range users {
-		go func(userId string) {
-			defer wg.Done()
-
-			userEvents, err := p.GetUserEventsUTC(userId, userLoc, startEventLocal.In(time.UTC), EndEventLocal.In(time.UTC))
-			if err != nil {
-				p.API.LogError("can't get schedule for user")
-				return
+		userSchedule := []UserScheduleEvent{}
+		for _, event := range events {
+			if !event.End.After(start) || !event.Start.Before(end) {
+				continue
 			}
-
-			userBusyTime := make([]bool, 96)
-			var userSchEvents []UserScheduleEvent
-			// convert event utc time to user location
-			for _, event := range userEvents {
-				userEvent := UserScheduleEvent{
-					Start:    event.Start.In(userLoc),
-					End:      event.End.In(userLoc),
-					Duration: int32(event.End.Sub(event.Start).Minutes()),
-				}
-
-				// convert event start time to slot position,for recurent event start time is event start time in user location
-				eventStart := time.Date(
-					startEventLocal.Year(),
-					startEventLocal.Month(),
-					startEventLocal.Day(),
-					userEvent.Start.Hour(),
-					userEvent.Start.Minute(),
-					userEvent.Start.Second(),
-					userEvent.Start.Nanosecond(),
-					userEvent.Start.Location(),
-				)
-				startPosition := int32(math.Floor(eventStart.Sub(startEventLocal).Minutes() / DefaultSlotTime))
-				slotCount := int32(math.Ceil(event.End.Sub(event.Start).Minutes() / DefaultSlotTime))
-
-				for i := startPosition; i <= startPosition+slotCount-1; i++ {
-					userBusyTime[i] = true
-				}
-
-				usersBusyTimesSync.Lock()
-				usersBusyTimes = append(usersBusyTimes, userBusyTime)
-				usersBusyTimesSync.Unlock()
-				userSchEvents = append(userSchEvents, userEvent)
-			}
-			usersEvents[userId] = userSchEvents
-		}(userId)
+			markBusy(busy, start, event.Start, event.End)
+			userSchedule = append(userSchedule, UserScheduleEvent{
+				Start:    event.Start.In(userLoc),
+				End:      event.End.In(userLoc),
+				Duration: int32(event.End.Sub(event.Start).Minutes()),
+			})
+		}
+		usersEvents[userID] = userSchedule
 	}
-
-	wg.Wait()
 
 	availableTimes := make([]string, 0)
-
-	// find free time
-	for j := 0; j <= 95; j++ {
-		isTimelineValid := true
-		for i := 0; i <= len(usersBusyTimes)-1; i++ {
-			for k := 0; k <= slotParts-1; k++ {
-				if j+k > 95 {
-					break
-				}
-				if usersBusyTimes[i][j+k] == false {
-					continue
-				}
-				isTimelineValid = false
+	for j := 0; j < slotsPerDay; j++ {
+		free := true
+		for k := j; k < min(j+slotParts, slotsPerDay); k++ {
+			if busy[k] {
+				free = false
 				break
 			}
 		}
-		if isTimelineValid {
-			freeTime := startEventLocal.Add(time.Minute * time.Duration(j) * DefaultSlotTime)
-			availableTimes = append(availableTimes, freeTime.Format("15:04"))
+		if free {
+			availableTimes = append(availableTimes, start.Add(time.Duration(j)*DefaultSlotTime*time.Minute).Format("15:04"))
 		}
 	}
 
-	response := &GetScheduleResponse{
+	apiResponse(w, &GetScheduleResponse{
 		Users:          usersEvents,
 		AvailableTimes: availableTimes,
+	})
+}
+
+func (p *Plugin) sharesTeam(requesterID string, requesterTeams []string, userID string) bool {
+	if userID == requesterID {
+		return true
 	}
-	apiResponse(w, response)
-	return
+	teams, err := p.GetUserTeams(userID)
+	if err != nil {
+		return false
+	}
+	for _, team := range teams {
+		if contains(requesterTeams, team) {
+			return true
+		}
+	}
+	return false
 }

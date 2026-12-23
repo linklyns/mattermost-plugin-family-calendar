@@ -31,3 +31,7 @@ node_modules/*
 
 # Git worktrees
 .worktrees/
+
+# local dev test accounts
+dev-accounts.local
+.env

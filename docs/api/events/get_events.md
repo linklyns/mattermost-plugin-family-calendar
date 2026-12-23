@@ -29,7 +29,7 @@
 
 ```javascript
   curl
-'http://localhost:8065/plugins/com.dmkir.calendar/events?start=2023-01-30T00%3A00%3A00&end=2023-02-06T00%3A00%3A00'
+'http://localhost:8065/plugins/com.lincolnlyons.familycalendar/events?start=2023-01-30T00%3A00%3A00&end=2023-02-06T00%3A00%3A00'
  ```
 
 ## Example response

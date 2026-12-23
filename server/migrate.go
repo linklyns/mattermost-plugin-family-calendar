@@ -5,14 +5,13 @@ import (
 	"database/sql/driver"
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"path"
 	"strings"
 
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jmoiron/sqlx"
-	"github.com/mattermost/mattermost-server/v6/model"
+	"github.com/mattermost/mattermost/server/public/model"
 	"github.com/mattermost/morph"
 	"github.com/mattermost/morph/drivers"
 	"github.com/mattermost/morph/drivers/mysql"
@@ -29,13 +28,11 @@ type RecurrenceItem []int
 func (r *RecurrenceItem) Scan(val interface{}) error {
 	switch v := val.(type) {
 	case []byte:
-		json.Unmarshal(v, &r)
-		return nil
+		return json.Unmarshal(v, &r)
 	case string:
-		json.Unmarshal([]byte(v), &r)
-		return nil
+		return json.Unmarshal([]byte(v), &r)
 	default:
-		return errors.New(fmt.Sprintf("Unsupported type: %T", v))
+		return fmt.Errorf("unsupported type: %T", v)
 	}
 }
 
@@ -80,9 +77,9 @@ func (m *Migrator) migrate() *model.AppError {
 	var err error
 
 	if m.DB.DriverName() == "mysql" {
-		Cdriver, err = mysql.WithInstance(m.DB.DB, &mysql.Config{})
+		Cdriver, err = mysql.WithInstance(m.DB.DB)
 	} else {
-		Cdriver, err = postgres.WithInstance(m.DB.DB, &postgres.Config{})
+		Cdriver, err = postgres.WithInstance(m.DB.DB)
 	}
 
 	if err != nil {

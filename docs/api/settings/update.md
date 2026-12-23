@@ -24,7 +24,7 @@
 ## Example cURL
 
 ```javascript
-  curl --request UPDATE 'http://localhost:8065/plugins/com.dmkir.calendar/settings' \
+  curl --request UPDATE 'http://localhost:8065/plugins/com.lincolnlyons.familycalendar/settings' \
  --data-raw '{"isOpenCalendarLeftBar":true,"firstDayOfWeek":1,"hideNonWorkingDays":false}'
  --compressed
  ```

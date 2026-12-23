@@ -13,9 +13,9 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	ics "github.com/arran4/golang-ical"
 	"github.com/jmoiron/sqlx"
-	"github.com/mattermost/mattermost-server/v6/model"
-	"github.com/mattermost/mattermost-server/v6/plugin"
-	"github.com/mattermost/mattermost-server/v6/plugin/plugintest"
+	"github.com/mattermost/mattermost/server/public/model"
+	"github.com/mattermost/mattermost/server/public/plugin"
+	"github.com/mattermost/mattermost/server/public/plugin/plugintest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -30,8 +30,8 @@ func TestCalDAVBackend_extractEventID(t *testing.T) {
 		path     string
 		expected string
 	}{
-		{"/plugins/com.dmkir.calendar/caldav/token/calendar/event-123.ics", "event-123"},
-		{"/plugins/com.dmkir.calendar/caldav/token/calendar/abc-def-ghi.ics", "abc-def-ghi"},
+		{"/plugins/com.lincolnlyons.familycalendar/caldav/token/calendar/event-123.ics", "event-123"},
+		{"/plugins/com.lincolnlyons.familycalendar/caldav/token/calendar/abc-def-ghi.ics", "abc-def-ghi"},
 		{"/calendar/event-123.ics", "event-123"},
 		{"/calendar/", ""},
 		{"/calendar", ""},

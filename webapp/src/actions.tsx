@@ -1,14 +1,16 @@
 import {DispatchFunc} from 'mattermost-redux/types/actions';
 
-import {EventClickArg} from '@fullcalendar/common';
+import {EventClickArg} from '@fullcalendar/core';
+
+import {UserProfile} from 'mattermost-redux/types/users';
+
+import {set} from 'date-fns';
 
 import {CalendarSettings} from './types/settings';
 import {ApiClient} from './client';
 import {CalendarEventNotification, SelectedEventTime} from './types/event';
-import {UserProfile} from "mattermost-redux/types/users";
-import {set} from "date-fns";
 
-export const eventSelected = (event: EventClickArg) => {
+export const eventSelected = (event: EventClickArg | {event?: {start: Date; end: Date}}) => {
     return {
         type: 'eventSelected',
         payload: event,
@@ -57,7 +59,7 @@ export const updateMembersAddedInEvent = (members: UserProfile[]) => {
     };
 };
 
-export const updateSelectedEventTime = (event: SelectedEventTime) => {
+export const updateSelectedEventTime = (event: Partial<SelectedEventTime>) => {
     if (event.startTime && event.start) {
         const startT = event.startTime.split(':');
         event.start = set(event.start, {hours: parseInt(startT[0], 10), minutes: parseInt(startT[1], 10)});

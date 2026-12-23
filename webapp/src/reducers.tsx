@@ -1,6 +1,6 @@
-import {combineReducers} from 'redux';
+import {AnyAction, combineReducers} from 'redux';
 
-const selectEventModal = (state = {}, action) => {
+const selectEventModal = (state = {}, action: AnyAction) => {
     switch (action.type) {
     case 'eventSelected':
         return action.payload;
@@ -9,7 +9,7 @@ const selectEventModal = (state = {}, action) => {
     }
 };
 
-const toggleEventModal = (state = {isOpen: false}, action) => {
+const toggleEventModal = (state = {isOpen: false}, action: AnyAction) => {
     switch (action.type) {
     case 'openEventModal':
         return {
@@ -31,9 +31,9 @@ const calendarSettings = (state = {
     firstDayOfWeek: 1,
     businessStartTime: '08:00',
     businessEndTime: '18:00',
-    businessDays: [1, 2, 3, 4, 5],
+    businessDays: [0, 1, 2, 3, 4, 5, 6],
     hideNonWorkingDays: false,
-}, action) => {
+}, action: AnyAction) => {
     switch (action.type) {
     case 'updateCalendarSettings':
         return action.payload;
@@ -42,7 +42,7 @@ const calendarSettings = (state = {
     }
 };
 
-const eventNotification = (state = {}, action) => {
+const eventNotification = (state = {}, action: AnyAction) => {
     switch (action.type) {
     case 'eventNotification':
         return action.payload;
@@ -51,7 +51,7 @@ const eventNotification = (state = {}, action) => {
     }
 };
 
-const membersAddedInEvent = (state = [], action) => {
+const membersAddedInEvent = (state = [], action: AnyAction) => {
     switch (action.type) {
     case 'updateMembersAddedInEvent':
         return action.payload;
@@ -60,7 +60,7 @@ const membersAddedInEvent = (state = [], action) => {
     }
 };
 
-const selectedEventTime = (state = {start: new Date(), end: new Date(), startTime: '00:00', endTime: '00:00'}, action) => {
+const selectedEventTime = (state = {start: new Date(), end: new Date(), startTime: '00:00', endTime: '00:00'}, action: AnyAction) => {
     switch (action.type) {
     case 'updateSelectedEventTime':
         return {...state, ...action.payload};

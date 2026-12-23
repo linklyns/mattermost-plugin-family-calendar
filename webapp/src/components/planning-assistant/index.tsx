@@ -1,6 +1,6 @@
 // import logo from './logo.svg';
 import './style.css';
-import {addDays, addHours, addMinutes, differenceInMinutes, format, parse, set} from 'date-fns';
+import {addDays, addHours, addMinutes, differenceInMinutes, format, parseISO, set} from 'date-fns';
 import React, {useEffect, useState} from 'react';
 import {
     Dialog,
@@ -12,6 +12,8 @@ import {
     makeStyles,
     Persona,
     SpinButton,
+    SpinButtonChangeEvent,
+    SpinButtonOnChangeData,
     Spinner,
     Text,
     Toolbar,
@@ -20,13 +22,13 @@ import {
     useId,
 } from '@fluentui/react-components';
 import {ChevronLeft24Regular, ChevronRight24Regular} from '@fluentui/react-icons';
-import {DialogOpenChangeEventHandler} from '@fluentui/react-dialog';
+import {DialogOpenChangeData, DialogOpenChangeEventHandler} from '@fluentui/react-dialog';
 import {UserProfile} from 'mattermost-redux/types/users';
 
 import {useDispatch, useSelector} from 'react-redux';
 import {getTeammateNameDisplaySetting} from 'mattermost-redux/selectors/entities/preferences';
 
-import {ApiClient} from '../../client';
+import {ApiClient, UsersScheduleResponse} from '../../client';
 import {getCalendarSettings, getMembersAddedInEvent, getSelectedEventTime} from '../../selectors';
 import {updateSelectedEventTime} from '../../actions';
 
@@ -47,10 +49,6 @@ interface FindFreeTimeProps {
     onOpenChange?: DialogOpenChangeEventHandler
 }
 
-interface UsersListProps {
-    members: UserProfile[]
-}
-
 function PlanningAssistant(props: FindFreeTimeProps) {
     const displayNameSettings = useSelector(getTeammateNameDisplaySetting);
     const membersAddedInEvent = useSelector(getMembersAddedInEvent);
@@ -63,8 +61,8 @@ function PlanningAssistant(props: FindFreeTimeProps) {
     const EndHour = settings.businessEndTime ? parseInt(settings.businessEndTime.split(':')[0], 10) : 0;
 
     const today = new Date();
-    const [currentDate, setCurrentDate] = useState(selectedEventTime.start > today ? selectedEventTime.start : today)
-    const [usersAvailability, setUsersAvailability] = useState(null);
+    const [currentDate, setCurrentDate] = useState(selectedEventTime.start > today ? selectedEventTime.start : today);
+    const [usersAvailability, setUsersAvailability] = useState<UsersScheduleResponse | null>(null);
     const [duration, setDuration] = useState(differenceInMinutes(selectedEventTime.end, selectedEventTime.start));
 
     const overrides = useOverrides();
@@ -108,9 +106,10 @@ function PlanningAssistant(props: FindFreeTimeProps) {
             }
             return user.first_name + ' ' + user.last_name;
         }
+        return user.username;
     };
 
-    function BuildHeader(props: BuildTimeLineProps) {
+    function BuildHeader(timeline: BuildTimeLineProps) {
         const current = new Date();
 
         let start = set(current, {hours: StarHour, minutes: 0, seconds: 0, milliseconds: 0});
@@ -126,19 +125,20 @@ function PlanningAssistant(props: FindFreeTimeProps) {
             <div className='time-header'>
                 <div className='header-timeline'>
                     {columns.map((value) => {
-                        if (props.freeTimes.includes(format(value, 'HH:mm'))) {
+                        if (timeline.freeTimes.includes(format(value, 'HH:mm'))) {
                             return (
                                 <div
+                                    key={value.getTime()}
                                     className='time-column time-column-free-time'
                                     onClick={(event) => {
                                         dispatch(updateSelectedEventTime({
                                             start: value,
                                             startTime: format(value, 'HH:mm'),
                                             end: addMinutes(value, duration),
-                                            endTime: format(addMinutes(value, props.duration), 'HH:mm'),
+                                            endTime: format(addMinutes(value, timeline.duration), 'HH:mm'),
                                         }));
-                                        if (props.onOpenChange) {
-                                            props.onOpenChange(event, {open: false});
+                                        if (timeline.onOpenChange) {
+                                            timeline.onOpenChange(event, {open: false} as DialogOpenChangeData);
                                         }
                                     }}
                                 >
@@ -150,16 +150,17 @@ function PlanningAssistant(props: FindFreeTimeProps) {
                         }
                         return (
                             <div
+                                key={value.getTime()}
                                 className='time-column'
                                 onClick={(event) => {
                                     dispatch(updateSelectedEventTime({
                                         start: value,
                                         startTime: format(value, 'HH:mm'),
-                                        end: addMinutes(value, props.duration),
-                                        endTime: format(addMinutes(value, props.duration), 'HH:mm'),
+                                        end: addMinutes(value, timeline.duration),
+                                        endTime: format(addMinutes(value, timeline.duration), 'HH:mm'),
                                     }));
-                                    if (props.onOpenChange) {
-                                        props.onOpenChange(event, {open: false});
+                                    if (timeline.onOpenChange) {
+                                        timeline.onOpenChange(event, {open: false} as DialogOpenChangeData);
                                     }
                                 }}
                             >
@@ -170,10 +171,11 @@ function PlanningAssistant(props: FindFreeTimeProps) {
                         );
                     })}
                 </div>
-            </div>);
+            </div>
+        );
     }
 
-    const BuildTimeLine = (props: BuildTimeLineProps) => {
+    const BuildTimeLine = (timeline: BuildTimeLineProps) => {
         // const current = new Date();
         let start = set(currentDate, {hours: StarHour, minutes: 0, seconds: 0, milliseconds: 0});
         const end = set(currentDate, {hours: EndHour, minutes: 0, seconds: 0, milliseconds: 0});
@@ -185,40 +187,44 @@ function PlanningAssistant(props: FindFreeTimeProps) {
             start = addMinutes(start, TimeInterval);
         }
         return (
-            <div className='time-line'>{columns.map((value, index) => {
-                if (props.freeTimes.includes(format(value, 'HH:mm'))) {
+            <div className='time-line'>{columns.map((value) => {
+                if (timeline.freeTimes.includes(format(value, 'HH:mm'))) {
                     return (
                         <div
+                            key={value.getTime()}
                             className='time-column time-column-free-time'
                             onClick={(event) => {
                                 dispatch(updateSelectedEventTime({
                                     start: value,
                                     startTime: format(value, 'HH:mm'),
-                                    end: addMinutes(value, props.duration),
-                                    endTime: format(addMinutes(value, props.duration), 'HH:mm'),
+                                    end: addMinutes(value, timeline.duration),
+                                    endTime: format(addMinutes(value, timeline.duration), 'HH:mm'),
                                 }));
-                                if (props.onOpenChange) {
-                                    props.onOpenChange(event, {open: false});
+                                if (timeline.onOpenChange) {
+                                    timeline.onOpenChange(event, {open: false} as DialogOpenChangeData);
                                 }
                             }}
-                        />);
+                        />
+                    );
                 }
                 return (
                     <div
+                        key={value.getTime()}
                         className='time-column'
                         onClick={(event) => {
                             dispatch(updateSelectedEventTime({
                                 start: value,
                                 startTime: format(value, 'HH:mm'),
-                                end: addMinutes(value, props.duration),
-                                endTime: format(addMinutes(value, props.duration), 'HH:mm'),
+                                end: addMinutes(value, timeline.duration),
+                                endTime: format(addMinutes(value, timeline.duration), 'HH:mm'),
                             }));
-                            if (props.onOpenChange) {
-                                props.onOpenChange(event, {open: false});
+                            if (timeline.onOpenChange) {
+                                timeline.onOpenChange(event, {open: false} as DialogOpenChangeData);
                             }
                         }}
-                    />);
-            })}</div>);
+                    />
+                );
+        })}</div>);
     };
 
     const UsersList = () => {
@@ -233,7 +239,10 @@ function PlanningAssistant(props: FindFreeTimeProps) {
             <>
                 {Object.keys(usersAvailability.users).map((key) => {
                     return (
-                        <div className='find-free-time-table-users-row'>
+                        <div
+                            key={key}
+                            className='find-free-time-table-users-row'
+                        >
                             <Persona
                                 name={getDisplayUserName(membersById.get(key))}
                             />
@@ -256,30 +265,40 @@ function PlanningAssistant(props: FindFreeTimeProps) {
                 {
                     Object.keys(usersAvailability.users).map((userId) => {
                         return (
-                            <div className='find-free-time-table-users-time-column'>
+                            <div
+                                key={userId}
+                                className='find-free-time-table-users-time-column'
+                            >
                                 <BuildTimeLine
                                     freeTimes={usersAvailability == null ? [] : usersAvailability?.available_times}
                                     onOpenChange={props.onOpenChange}
                                     duration={duration}
                                 />
                                 {
-                                    usersAvailability.users[userId].map((event) => {
+                                    usersAvailability.users[userId].map((event, index) => {
                                         const current = set(currentDate, {hours: StarHour, seconds: 0, minutes: 0});
-                                        const startTime = parse(event.start, "yyyy-MM-dd'T'HH:mm:ssxxx", new Date());
+                                        const startTime = parseISO(event.start);
 
-                                        const leftPad = differenceInMinutes(startTime, current) / TimeInterval * 50;
+                                        const offset = differenceInMinutes(startTime, current) / TimeInterval * 50;
+                                        const leftPad = Math.max(offset, 0);
+                                        const width = (event.duration / TimeInterval * 50) + offset - leftPad;
+
+                                        if (width <= 0) {
+                                            return <div key={index}/>;
+                                        }
 
                                         if (leftPad >= pixels) {
-                                            return <div/>;
+                                            return <div key={index}/>;
                                         }
-                                        if ((leftPad + event.duration / TimeInterval * 50) > pixels) {
-                                            const diff = (leftPad + event.duration / TimeInterval * 50) - pixels;
+                                        if ((leftPad + width) > pixels) {
+                                            const diff = (leftPad + width) - pixels;
                                             return (
                                                 <div
+                                                    key={index}
                                                     className='event-container'
                                                     style={{
                                                         left: leftPad,
-                                                        width: (event.duration / TimeInterval * 50) - diff,
+                                                        width: width - diff,
                                                     }}
                                                 />
                                             );
@@ -287,16 +306,18 @@ function PlanningAssistant(props: FindFreeTimeProps) {
 
                                         return (
                                             <div
+                                                key={index}
                                                 className='event-container'
                                                 style={{
                                                     left: leftPad,
-                                                    width: event.duration / TimeInterval * 50,
+                                                    width,
                                                 }}
                                             />
                                         );
                                     })
                                 }
-                            </div>);
+                            </div>
+                        );
                     })
                 }
             </>
@@ -304,8 +325,8 @@ function PlanningAssistant(props: FindFreeTimeProps) {
     };
 
     const onSpinButtonChange = React.useCallback(
-        (_ev, data) => {
-            if (data.value !== undefined) {
+        (_ev: SpinButtonChangeEvent, data: SpinButtonOnChangeData) => {
+            if (data.value !== undefined && data.value !== null) {
                 setDuration(data.value);
             } else if (data.displayValue !== undefined) {
                 const newValue = parseFloat(data.displayValue);
@@ -351,6 +372,7 @@ function PlanningAssistant(props: FindFreeTimeProps) {
                                 <div className='slot-duration-select-container'>
                                     <Tooltip
                                         withArrow={true}
+                                        relationship='label'
                                         content={'event duration in minutes'}
                                     >
                                         <Label
@@ -376,25 +398,26 @@ function PlanningAssistant(props: FindFreeTimeProps) {
                     </DialogTitle>
                     <DialogContent>
                         {usersAvailability == null ? <Spinner size='huge'/> :
-                            <div className='find-free-time-table-container'>
-                                <div className='find-free-time-table-left-nav'>
-                                    <div className='find-free-time-table-users-column'>
-                                        <UsersList/>
+                        <div className='find-free-time-table-container'>
+                            <div className='find-free-time-table-left-nav'>
+                                <div className='find-free-time-table-users-column'>
+                                    <UsersList/>
 
-                                    </div>
-                                </div>
-                                <div className='find-free-time-table-body-container'>
-                                    <div className='find-free-time-table-body'>
-                                        <div className='find-free-time-table-header'>
-                                            <BuildHeader
-                                                freeTimes={usersAvailability == null ? [] : usersAvailability.available_times}
-                                                {...props}
-                                            />
-                                        </div>
-                                        <UsersTimeLine/>
-                                    </div>
                                 </div>
                             </div>
+                            <div className='find-free-time-table-body-container'>
+                                <div className='find-free-time-table-body'>
+                                    <div className='find-free-time-table-header'>
+                                        <BuildHeader
+                                            freeTimes={usersAvailability == null ? [] : usersAvailability.available_times}
+                                            {...props}
+                                            duration={duration}
+                                        />
+                                    </div>
+                                    <UsersTimeLine/>
+                                </div>
+                            </div>
+                        </div>
                         }
                     </DialogContent>
                 </DialogBody>

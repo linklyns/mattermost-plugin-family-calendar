@@ -3,7 +3,7 @@ package main
 import (
 	"net/http"
 
-	"github.com/mattermost/mattermost-server/v6/model"
+	"github.com/mattermost/mattermost/server/public/model"
 )
 
 // sessionFromRequest returns the session of the user who made the request.

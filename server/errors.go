@@ -1,6 +1,6 @@
 package main
 
-import "github.com/mattermost/mattermost-server/v6/model"
+import "github.com/mattermost/mattermost/server/public/model"
 
 var (
 	NotAuthorizedError = &model.AppError{
@@ -49,6 +49,27 @@ var (
 		Id:         "cant_update_event",
 		Message:    "Can't update event",
 		StatusCode: 500,
+		Where:      PluginId,
+	}
+
+	Forbidden = &model.AppError{
+		Id:         "forbidden",
+		Message:    "You are not allowed to do that",
+		StatusCode: 403,
+		Where:      PluginId,
+	}
+
+	ChannelRequired = &model.AppError{
+		Id:         "channel_required",
+		Message:    "Pick a channel for a channel-visible event",
+		StatusCode: 400,
+		Where:      PluginId,
+	}
+
+	TeamRequired = &model.AppError{
+		Id:         "team_required",
+		Message:    "A team-visible event needs a team",
+		StatusCode: 400,
 		Where:      PluginId,
 	}
 

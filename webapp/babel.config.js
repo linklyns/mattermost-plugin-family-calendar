@@ -25,20 +25,12 @@ const config = {
         }],
         ['@emotion/babel-preset-css-prop'],
     ],
-    plugins: [
-        '@babel/plugin-proposal-class-properties',
-        '@babel/plugin-syntax-dynamic-import',
-        '@babel/proposal-object-rest-spread',
-        '@babel/plugin-proposal-optional-chaining',
-        'babel-plugin-typescript-to-proptypes',
-    ],
 };
 
 // Jest needs module transformation
 config.env = {
     test: {
         presets: config.presets,
-        plugins: config.plugins,
     },
 };
 config.env.test.presets[0][1].modules = 'auto';

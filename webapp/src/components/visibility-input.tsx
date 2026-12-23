@@ -1,7 +1,6 @@
-import { Eye24Regular } from "@fluentui/react-icons";
-import { Combobox, Option, InfoLabel } from "@fluentui/react-components";
-import React from "react";
-
+import {Eye24Regular} from '@fluentui/react-icons';
+import {Combobox, Option, InfoLabel} from '@fluentui/react-components';
+import React from 'react';
 
 interface VisibilitySelectProps {
     selected: string;
@@ -15,21 +14,21 @@ interface VisibilityOption {
 
 const VisibilitySelect = (props: VisibilitySelectProps) => {
     const visibilityOptions: Array<VisibilityOption> = [
-        { id: 'private', display_name: 'Private' },
-        { id: 'channel', display_name: 'Channel' },
-        { id: 'team', display_name: 'Team' },
+        {id: 'private', display_name: 'Private'},
+        {id: 'channel', display_name: 'Channel'},
+        {id: 'team', display_name: 'Team'},
     ];
 
     const getSelectedOptionaName = (selected: string) => {
         if (!selected) {
             return '';
         }
-        return visibilityOptions.find(option => option.id === selected)?.display_name;
+        return visibilityOptions.find((option) => option.id === selected)?.display_name;
     };
 
     return (
         <div className='event-visibility-container'>
-            <Eye24Regular />
+            <Eye24Regular/>
             <div className='event-visibility-input-container'>
                 <div className='event-input-visibility-wrapper'>
                     <Combobox

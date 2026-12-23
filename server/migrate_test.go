@@ -4,8 +4,8 @@ import (
 	"github.com/DATA-DOG/go-sqlmock"
 	sq "github.com/Masterminds/squirrel"
 	"github.com/jmoiron/sqlx"
-	"github.com/mattermost/mattermost-server/v6/plugin"
-	"github.com/mattermost/mattermost-server/v6/plugin/plugintest"
+	"github.com/mattermost/mattermost/server/public/plugin"
+	"github.com/mattermost/mattermost/server/public/plugin/plugintest"
 	"regexp"
 	"testing"
 )
@@ -80,7 +80,9 @@ func TestMigrateLegacy(t *testing.T) {
 		),
 	).WillReturnRows(sqlmock.NewRows([]string{"id"}).AddRow("qazx"))
 
-	migrator.migrateLegacyRecurrentEvents()
+	if appErr := migrator.migrateLegacyRecurrentEvents(); appErr != nil {
+		t.Errorf("legacy migration failed: %s", appErr)
+	}
 
 	if err := dbMock.ExpectationsWereMet(); err != nil {
 		t.Errorf("there were unfulfilled expectations: %s", err)

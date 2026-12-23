@@ -1,4 +1,4 @@
-import {Action, Store} from 'redux';
+import {AnyAction, Store} from 'redux';
 import {GlobalState} from 'mattermost-redux/types/store';
 import {getCurrentUserId} from 'mattermost-redux/selectors/entities/common';
 
@@ -29,7 +29,7 @@ const EmptyComponent = () => <></>;
 
 export default class Plugin {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars, @typescript-eslint/no-empty-function
-    public async initialize(registry: PluginRegistry, store: Store<GlobalState, Action<Record<string, unknown>>>) {
+    public async initialize(registry: PluginRegistry, store: Store<GlobalState, AnyAction>) {
         registry.registerReducer(reducer);
         registry.registerProduct(
             '/calendar',

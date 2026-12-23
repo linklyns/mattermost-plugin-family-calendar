@@ -18,7 +18,7 @@
   curl--
 request
 DELETE
-'http://localhost:8065/plugins/com.dmkir.calendar/event?eventId=316c4857-def9-4fe9-afd1-7b13308d65a7'
+'http://localhost:8065/plugins/com.lincolnlyons.familycalendar/event?eventId=316c4857-def9-4fe9-afd1-7b13308d65a7'
  ```
 
 ## Example response
