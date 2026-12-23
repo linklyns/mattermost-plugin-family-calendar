@@ -29,7 +29,7 @@ func (p *Plugin) createCalCommand() (*model.Command, error) {
 }
 
 func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (response *model.CommandResponse, appErr *model.AppError) {
-	defer p.recoverPanic("/"+calCommand, func() { response, appErr = nil, SomethingWentWrong })
+	defer p.recoverPanic("slash command", func() { response, appErr = nil, SomethingWentWrong })
 
 	split := strings.Fields(args.Command)
 	command := split[0]
@@ -38,6 +38,9 @@ func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (res
 		action = split[1]
 	}
 
+	if command == "/"+familyCommand {
+		return p.executeFamilyCommand(args, action)
+	}
 	if command != "/"+calCommand {
 		return &model.CommandResponse{}, nil
 	}

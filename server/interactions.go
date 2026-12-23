@@ -1,0 +1,162 @@
+package main
+
+// Button taps and dialog submissions. Every family action arrives here, from mobile,
+// desktop or web. Mattermost sets the Mattermost-User-Id header from the caller's
+// session and strips any the client sent, so it says who is really acting.
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"net/http"
+
+	"github.com/mattermost/mattermost/server/public/model"
+)
+
+const (
+	userIDHeader    = "Mattermost-User-Id"
+	contextDialog   = "dialog"
+	maxRequestBytes = 64 * 1024
+)
+
+// cardKind is what a feature implements to react to its cards.
+type cardKind interface {
+	// HandleAction reacts to a button. The reply, if any, is shown only to the user.
+	// triggerID lets it open a dialog.
+	HandleAction(userID string, card *Card, action, triggerID string) (reply string, err error)
+	// HandleDialog takes a submitted dialog. fieldErrors keeps the dialog open.
+	HandleDialog(userID string, card *Card, submission map[string]interface{}) (fieldErrors map[string]string, err error)
+}
+
+func (p *Plugin) cardKinds() map[string]cardKind {
+	return map[string]cardKind{
+		demoCardKind: &demoCard{p},
+	}
+}
+
+// cardForUser loads a card for someone who can read the channel it is in.
+func (p *Plugin) cardForUser(cardID, userID string) (*Card, cardKind, error) {
+	card, err := p.GetCard(cardID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil, Forbidden
+	}
+	if err != nil {
+		p.API.LogError("can't load a card", "error", err.Error())
+		return nil, nil, SomethingWentWrong
+	}
+	if !p.API.HasPermissionToChannel(userID, card.ChannelID, model.PermissionReadChannel) {
+		return nil, nil, Forbidden
+	}
+	kind, ok := p.cardKinds()[card.Kind]
+	if !ok {
+		return nil, nil, InvalidRequestParams
+	}
+	return card, kind, nil
+}
+
+// openDialog asks Mattermost to show a dialog whose submission comes back for this
+// card. The state only works for the user who opened it.
+func (p *Plugin) openDialog(userID, triggerID string, card *Card, dialog model.Dialog) error {
+	signature, err := p.sign(contextDialog, card.ID, userID)
+	if err != nil {
+		return err
+	}
+	state, err := json.Marshal(map[string]string{contextCardID: card.ID, contextSignature: signature})
+	if err != nil {
+		return err
+	}
+	dialog.State = string(state)
+
+	if appErr := p.API.OpenInteractiveDialog(model.OpenDialogRequest{
+		TriggerId: triggerID,
+		URL:       "/plugins/" + PluginId + dialogPath,
+		Dialog:    dialog,
+	}); appErr != nil {
+		return appErr
+	}
+	return nil
+}
+
+func (p *Plugin) handlePostAction(w http.ResponseWriter, r *http.Request) {
+	userID := r.Header.Get(userIDHeader)
+	if userID == "" {
+		errorResponse(w, NotAuthorizedError)
+		return
+	}
+
+	var request model.PostActionIntegrationRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes)).Decode(&request); err != nil {
+		errorResponse(w, InvalidRequestParams)
+		return
+	}
+	cardID, _ := request.Context[contextCardID].(string)
+	action, _ := request.Context[contextAction].(string)
+	signature, _ := request.Context[contextSignature].(string)
+
+	if request.UserId != userID || !p.validSignature(signature, contextAction, cardID, action) {
+		errorResponse(w, Forbidden)
+		return
+	}
+	card, kind, err := p.cardForUser(cardID, userID)
+	if err != nil {
+		failResponse(w, err)
+		return
+	}
+	if request.PostId != card.PostID {
+		errorResponse(w, Forbidden)
+		return
+	}
+
+	reply, err := kind.HandleAction(userID, card, action, request.TriggerId)
+	if err != nil {
+		p.API.LogError("card action failed", "kind", card.Kind, "error", err.Error())
+		reply = "Sorry, that didn't work. Please try again."
+	}
+	writeJSON(w, &model.PostActionIntegrationResponse{EphemeralText: reply})
+}
+
+func (p *Plugin) handleDialog(w http.ResponseWriter, r *http.Request) {
+	userID := r.Header.Get(userIDHeader)
+	if userID == "" {
+		errorResponse(w, NotAuthorizedError)
+		return
+	}
+
+	var request model.SubmitDialogRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes)).Decode(&request); err != nil {
+		errorResponse(w, InvalidRequestParams)
+		return
+	}
+	state := map[string]string{}
+	if err := json.Unmarshal([]byte(request.State), &state); err != nil {
+		errorResponse(w, InvalidRequestParams)
+		return
+	}
+
+	if request.UserId != userID || !p.validSignature(state[contextSignature], contextDialog, state[contextCardID], userID) {
+		errorResponse(w, Forbidden)
+		return
+	}
+	card, kind, err := p.cardForUser(state[contextCardID], userID)
+	if err != nil {
+		failResponse(w, err)
+		return
+	}
+	if request.Cancelled {
+		writeJSON(w, &model.SubmitDialogResponse{})
+		return
+	}
+
+	fieldErrors, err := kind.HandleDialog(userID, card, request.Submission)
+	response := &model.SubmitDialogResponse{Errors: fieldErrors}
+	if err != nil {
+		p.API.LogError("card dialog failed", "kind", card.Kind, "error", err.Error())
+		response.Error = "Sorry, that didn't work. Please try again."
+	}
+	writeJSON(w, response)
+}
+
+func writeJSON(w http.ResponseWriter, v interface{}) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}

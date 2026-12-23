@@ -42,11 +42,11 @@ func (p *Plugin) loadEvent(eventID string) (*Event, error) {
 	return &event, nil
 }
 
-// canViewEvent applies the visibility rules. The owner always sees their own event.
-// Private events are for attendees; channel and team events are for current members,
-// whether or not they are attendees.
+// canViewEvent applies the visibility rules. The owner and anyone listed as an attendee
+// always see an event, so people can be invited to it from outside its channel or team.
+// Otherwise channel and team events are for current members, and private ones for nobody else.
 func (p *Plugin) canViewEvent(userID string, event *Event) bool {
-	if event.Owner == userID {
+	if event.Owner == userID || contains(event.Attendees, userID) {
 		return true
 	}
 
@@ -61,8 +61,69 @@ func (p *Plugin) canViewEvent(userID string, event *Event) bool {
 		teams, err := p.GetUserTeams(userID)
 		return err == nil && contains(teams, event.Team)
 	default:
-		return contains(event.Attendees, userID)
+		return false
 	}
+}
+
+// listFilter applies the same rules to the events a list query found. Those queries
+// don't load attendees, so it reads the user's invitations once, when first needed.
+type listFilter struct {
+	p        *Plugin
+	userID   string
+	teams    []string
+	channels []string
+	invited  map[string]bool
+}
+
+func (p *Plugin) newListFilter(userID string) *listFilter {
+	teams, _ := p.GetUserTeams(userID)
+	channels, _ := p.GetUserChannels(userID)
+	return &listFilter{p: p, userID: userID, teams: teams, channels: channels}
+}
+
+func (f *listFilter) canView(event *Event) bool {
+	if event.Owner == f.userID {
+		return true
+	}
+
+	switch event.Visibility {
+	case VisibilityChannel:
+		if event.Channel != nil && contains(f.channels, *event.Channel) {
+			return true
+		}
+	case VisibilityTeam:
+		if contains(f.teams, event.Team) {
+			return true
+		}
+	default:
+		// The list queries only return private events the user owns or attends.
+		return true
+	}
+
+	return f.isInvited(event.Id)
+}
+
+func (f *listFilter) isInvited(eventID string) bool {
+	if f.invited == nil {
+		f.invited = map[string]bool{}
+
+		querySql, args, err := sq.Select("event").
+			From("calendar_members").
+			Where(sq.Eq{"member": f.userID}).
+			PlaceholderFormat(f.p.GetDBPlaceholderFormat()).
+			ToSql()
+		ids := []string{}
+		if err == nil {
+			err = f.p.DB.Select(&ids, querySql, args...)
+		}
+		if err != nil {
+			f.p.API.LogError("can't load invitations", "error", err.Error())
+		}
+		for _, id := range ids {
+			f.invited[id] = true
+		}
+	}
+	return f.invited[eventID]
 }
 
 // eventForUser returns an event the user may read. An event they may not see is
