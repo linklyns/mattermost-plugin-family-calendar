@@ -57,6 +57,8 @@ type CardButton struct {
 	ID    string
 	Label string
 	Style string // "default", "primary", "success", "good", "warning" or "danger"
+	// Disabled greys the button out. The server must still refuse what it did.
+	Disabled bool
 }
 
 // CreateCard posts a new card as the bot and records it.
@@ -152,6 +154,24 @@ func (p *Plugin) cardByRef(kind, refID string) (*Card, error) {
 	return &card, nil
 }
 
+// removeCard deletes a card and its post.
+func (p *Plugin) removeCard(card *Card) error {
+	query, args, err := sq.Delete("family_cards").
+		Where(sq.Eq{"id": card.ID}).
+		PlaceholderFormat(p.GetDBPlaceholderFormat()).
+		ToSql()
+	if err != nil {
+		return err
+	}
+	if _, err := p.DB.Exec(query, args...); err != nil {
+		return err
+	}
+	if appErr := p.API.DeletePost(card.PostID); appErr != nil {
+		return appErr
+	}
+	return nil
+}
+
 func (p *Plugin) renderCard(post *model.Post, card *Card, content CardContent) error {
 	attachments := []*model.MessageAttachment{}
 	for _, block := range append([]CardContent{content}, content.Sections...) {
@@ -185,10 +205,11 @@ func (p *Plugin) renderAttachment(card *Card, content CardContent) (*model.Messa
 			return nil, err
 		}
 		attachment.Actions = append(attachment.Actions, &model.PostAction{
-			Id:    button.ID,
-			Name:  button.Label,
-			Type:  model.PostActionTypeButton,
-			Style: button.Style,
+			Id:       button.ID,
+			Name:     button.Label,
+			Type:     model.PostActionTypeButton,
+			Style:    button.Style,
+			Disabled: button.Disabled,
 			Integration: &model.PostActionIntegration{
 				URL: "/plugins/" + PluginId + actionPath,
 				// Mattermost keeps the context on the server; clients never see it.

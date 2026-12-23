@@ -48,17 +48,42 @@ clone, and pass `--repo linklyns/mattermost-plugin-family-calendar --base main` 
   that the user can read the channel; each feature checks anything more it needs.
 - Show anything a person typed with `safeText`.
 
+### Shared cards only show buttons everyone can use
+
+A channel post looks the same to everyone, and the mobile app can't render per-user post
+components. So a shared card never has a creator-only button. Such actions go on a private
+**organizer card** in the creator's direct message with the bot (`postPrivateCard`), which is
+redrawn along with the shared card. Post it when the thing is created, offer
+`/family <thing> manage` to post it again, and check the creator in the handler anyway. This applies
+to every creator-only action: locking in, closing a poll, adding a sheet, Message everyone,
+Export CSV, and whatever comes next.
+
 ## Date polls
 
 - `/family poll` (dialog) and "New poll" on the web calendar both go through `createPoll`
   (`server/poll_create.go`). Tables: `family_polls`, `family_poll_options`, `family_poll_votes`.
 - Ranking (`server/poll.go`): yes is 2, "if needed" 1. Dates a must-attend person hasn't said yes or
   "if needed" to rank last.
-- Times are read and shown in the creator's time zone. No votes after the deadline.
-- Only the creator can lock in (`server/poll_card.go`). The event is saved with `createEvent`, the
-  same code the web form uses.
+- Times are read and shown in the creator's time zone, which the cards name. At the deadline (or
+  Close poll) the background job greys out the vote buttons.
+- Only the creator can lock in, from the organizer card (`server/poll_organizer.go`). The event is
+  saved with `createEvent`, the same code the web form uses.
 - One day before the deadline, channel members who haven't voted get a direct message
   (`server/poll_remind.go`). Polls made with under a day to go send none.
+
+## Sign-up sheets
+
+- Made from a locked poll's organizer card, `/family signup` or the web event form, all through
+  `createSheet`. Only the event's owner can, and an event has at most one sheet.
+- Rules are in `server/signup.go`, saving and messages in `server/signup_actions.go`, templates in
+  `server/signup_templates.go`. Tables: `family_signup_sheets`, `_slots`, `_claims`, `_swaps`.
+- A claim that doesn't fit whole is waitlisted. Freed space goes to the longest-waiting claim
+  that fits.
+- A swap trades the people on two claims (with "for someone else" names); slots and quantities
+  stay, and notes are cleared.
+- Each claim is reminded once, `reminder_hours` (48) before the event. Claims made after that
+  point aren't.
+- `questions` is stored empty; nothing uses it yet.
 
 ## Conventions
 
@@ -107,8 +132,10 @@ Keep these when adding endpoints (`server/access.go`):
 Phase 1 (2026-12-23) fixed the problems found in upstream during setup. Still open:
 
 - Reminders are plain text with no buttons, so nothing can be done from them on mobile.
-- `/family signup` and `mine` are stubs, as is "Add sign-up sheet" on a locked poll.
-- A poll card isn't redrawn when its deadline passes; a tap then says voting has closed.
+- `/family mine` is a stub.
+- A sheet card isn't redrawn when its event is renamed, moved or removed, until someone next
+  signs up or drops. Removing an event leaves its sheet rows behind.
+- Sheets on repeating events only know the first date.
 - `/family demo` is a test command; remove it once a real card exists.
 - The webapp is built on `mattermost-redux` 5.33, which is no longer maintained. It brings in
   dependencies with known vulnerabilities (`npm audit --omit=dev`: 2 critical, 1 high, 5 moderate)

@@ -131,6 +131,10 @@ func (p *Plugin) createPoll(userID, channelID string, input pollInput, now time.
 	if _, err := p.CreateCard(channelID, pollCardKind, poll.ID, p.pollContent(poll)); err != nil {
 		return nil, nil, err
 	}
+	// The poll is up, so a missing organizer card can be re-posted later.
+	if err := p.postPrivateCard(userID, pollOrgCardKind, poll.ID, p.pollOrganizerContent(poll)); err != nil {
+		p.API.LogError("can't post the organizer card", "error", err.Error())
+	}
 	return poll, nil, nil
 }
 

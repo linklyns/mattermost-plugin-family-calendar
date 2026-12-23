@@ -55,6 +55,34 @@ export declare type UsersScheduleResponse = {
     available_times: string[]
 }
 
+export declare type SignupSlot = {
+    id: string
+    category: string
+    label: string
+    needed: number
+    taken: number
+    claims: {id: string, name: string, onBehalf: string, note: string, qty: number, waitlisted: boolean, mine: boolean}[]
+}
+
+export declare type EventSignups = {
+    sheet: {id: string, slots: SignupSlot[]} | null
+    canCreate: boolean
+    templates: {id: string, name: string}[]
+}
+
+export declare type NewSheet = {
+    channel_id: string
+    template: string
+    slots: string
+}
+
+export declare type NewClaim = {
+    slot_id: string
+    qty: number
+    note: string
+    for: string
+}
+
 export declare type NewPoll = {
     channel_id: string
     title: string
@@ -80,6 +108,20 @@ export declare class ApiClientInterface {
     static getEvents(): Promise<GetEventsResponse>
 
     static createEvent(title: string, start: string, end: string, attendees: string[]): Promise<GetEventResponse>
+}
+
+async function signupRequest(path: string, method: string, body?: unknown) {
+    const response = await fetch(
+        getSiteURL() + `/plugins/${PluginId}${path}`,
+        Client4.getOptions({
+            method,
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: body ? JSON.stringify(body) : undefined,
+        }),
+    );
+    return response.json();
 }
 
 export class ApiClient implements ApiClientInterface {
@@ -249,6 +291,22 @@ export class ApiClient implements ApiClientInterface {
             }),
         );
         return response.json();
+    }
+
+    static async getEventSignups(eventId: string): Promise<ApiResponse<EventSignups>> {
+        return signupRequest(`/events/${eventId}/signup`, 'GET');
+    }
+
+    static async createSheet(eventId: string, sheet: NewSheet): Promise<ApiResponse<{id: string}>> {
+        return signupRequest(`/events/${eventId}/signup`, 'POST', sheet);
+    }
+
+    static async createClaim(sheetId: string, claim: NewClaim): Promise<ApiResponse<{waitlisted: boolean}>> {
+        return signupRequest(`/signups/${sheetId}/claims`, 'POST', claim);
+    }
+
+    static async removeClaim(sheetId: string, claimId: string): Promise<ApiResponse<{removed: boolean}>> {
+        return signupRequest(`/signups/${sheetId}/claims/${claimId}`, 'DELETE');
     }
 
     static async getUsersSchedule(users: string[], start: string, end: string, slotTime: number): Promise<UsersScheduleResponse> {

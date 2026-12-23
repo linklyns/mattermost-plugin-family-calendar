@@ -39,7 +39,11 @@ func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (res
 	}
 
 	if command == "/"+familyCommand {
-		return p.executeFamilyCommand(args, action)
+		option := ""
+		if len(split) > 2 {
+			option = split[2]
+		}
+		return p.executeFamilyCommand(args, action, option)
 	}
 	if command != "/"+calCommand {
 		return &model.CommandResponse{}, nil

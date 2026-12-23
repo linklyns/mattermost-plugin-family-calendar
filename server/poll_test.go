@@ -44,9 +44,40 @@ func (m memoryPolls) Transition(id, from, to string) (bool, error) {
 	return true, nil
 }
 
-func (m memoryPolls) SetLockedOption(id, optionID string) error {
-	m[id].Status, m[id].LockedOption = pollLocked, optionID
+func (m memoryPolls) SetLocked(id, optionID, eventID string) error {
+	m[id].Status, m[id].LockedOption, m[id].EventID = pollLocked, optionID, eventID
 	return nil
+}
+
+func (m memoryPolls) Close(id string, at int64) error {
+	m[id].Deadline, m[id].ClosedShown = at, true
+	return nil
+}
+
+func (m memoryPolls) DueClosures(now int64) ([]string, error) {
+	ids := []string{}
+	for id, p := range m {
+		if p.Status == pollOpen && !p.ClosedShown && p.Deadline > 0 && p.Deadline <= now {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func (m memoryPolls) MarkClosedShown(id string) (bool, error) {
+	mine := !m[id].ClosedShown
+	m[id].ClosedShown = true
+	return mine, nil
+}
+
+func (m memoryPolls) OpenByCreator(userID, channelID string) ([]string, error) {
+	ids := []string{}
+	for id, p := range m {
+		if p.CreatorID == userID && p.ChannelID == channelID && p.Status == pollOpen {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
 }
 
 func (m memoryPolls) DueReminders(now, until int64) ([]string, error) {
@@ -197,6 +228,7 @@ func TestVotingAndChangingAVote(t *testing.T) {
 	first := env.poll.Options[0]
 
 	env.expectPollCard(true)
+	env.noCard()
 	updated := env.expectRedraw()
 	assert.Empty(t, env.tap(t, "bob", actionYes+first.ID))
 	assert.Equal(t, answerYes, first.Votes["bob"])
@@ -207,6 +239,7 @@ func TestVotingAndChangingAVote(t *testing.T) {
 	assert.NotContains(t, attachments[2].Title, ":star:")
 
 	env.expectPollCard(true)
+	env.noCard()
 	env.db.ExpectExec("UPDATE family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
 	env.tap(t, "bob", actionIfNeeded+first.ID)
 	assert.Equal(t, answerIfNeeded, first.Votes["bob"])
@@ -215,6 +248,7 @@ func TestVotingAndChangingAVote(t *testing.T) {
 	assert.Contains(t, text, "**If needed: 1** — bob")
 
 	env.expectPollCard(true)
+	env.noCard()
 	env.db.ExpectExec("UPDATE family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
 	env.tap(t, "bob", actionNo+first.ID)
 	assert.Equal(t, answerNo, first.Votes["bob"])
@@ -229,15 +263,30 @@ func TestPollPermissions(t *testing.T) {
 		requireStatus(t, http.StatusForbidden, w)
 		assert.Empty(t, env.poll.Options[0].Votes)
 	})
-	t.Run("only the creator gets the lock-in form", func(t *testing.T) {
+	t.Run("the shared card has no creator-only button", func(t *testing.T) {
+		env := newPollEnv(t, "alice")
+		content := env.p.pollContent(env.poll)
+		assert.Empty(t, content.Buttons)
+		for _, section := range content.Sections {
+			require.Len(t, section.Buttons, 3)
+		}
+		organizer := env.p.pollOrganizerContent(env.poll)
+		require.Len(t, organizer.Buttons, 3, "one to lock each date, and Close poll")
+	})
+	t.Run("only the creator can use the organizer card", func(t *testing.T) {
 		env := newPollEnv(t, "bob")
-		env.expectPollCard(true)
-		assert.Contains(t, env.tap(t, "bob", actionLock), "Only")
+		card := &Card{RefID: env.poll.ID}
+		for _, action := range []string{actionLockOne + env.poll.Options[0].ID, actionClose} {
+			reply, err := (&pollOrganizerCard{env.p}).HandleAction("bob", card, action, "trigger")
+			require.NoError(t, err)
+			assert.Contains(t, reply, "Only")
+		}
+		assert.Zero(t, env.poll.Deadline)
 		env.api.AssertNotCalled(t, "OpenInteractiveDialog", mock.Anything)
 	})
 	t.Run("only the creator can lock in, even with a signed form", func(t *testing.T) {
 		env := newPollEnv(t, "bob")
-		problems, err := env.p.lockPoll("bob", &Card{RefID: env.poll.ID}, env.poll.Options[0].ID)
+		problems, err := env.p.lockPoll("bob", env.poll.ID, env.poll.Options[0].ID)
 		require.NoError(t, err)
 		assert.NotEmpty(t, problems)
 		assert.Equal(t, pollOpen, env.poll.Status)
@@ -281,6 +330,9 @@ func TestCreatePoll(t *testing.T) {
 	env := newPollEnv(t, "alice")
 	env.api.On("GetChannelMember", "chan1", "alice").Return(&model.ChannelMember{}, nil)
 	env.db.ExpectExec("INSERT INTO family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
+	env.noCard()
+	env.db.ExpectExec("INSERT INTO family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
+	env.api.On("GetDirectChannel", "alice", "bot").Return(&model.Channel{Id: "dm-alice"}, nil)
 	poll, problems, err := env.p.createPoll("alice", "chan1", input, now)
 	require.NoError(t, err)
 	require.Empty(t, problems)
@@ -289,7 +341,8 @@ func TestCreatePoll(t *testing.T) {
 	assert.Equal(t, time.Date(2027, 1, 6, 23, 59, 0, 0, time.UTC).UnixMilli(), poll.Deadline)
 	assert.False(t, poll.Reminded)
 
-	require.Len(t, env.posts, 1)
+	require.Len(t, env.posts, 2, "the shared card and the organizer card")
+	assert.Equal(t, "dm-alice", env.posts[1].ChannelId)
 	attachments := env.posts[0].Attachments()
 	require.Len(t, attachments, 3)
 	require.Len(t, attachments[1].Actions, 3)
@@ -329,12 +382,12 @@ func TestLockInCreatesTheEventAndAnnouncesIt(t *testing.T) {
 	env.db.ExpectQuery("INSERT INTO calendar_members").
 		WithArgs(sqlmock.AnyArg(), "alice", sqlmock.AnyArg(), "bob").
 		WillReturnRows(sqlmock.NewRows([]string{"id"}))
+	env.expectPollCard(true)
 	updated := env.expectRedraw()
+	env.noCard()
 	env.db.ExpectExec("INSERT INTO family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
 
-	card := testCard
-	card.Kind, card.RefID = pollCardKind, env.poll.ID
-	problems, err := env.p.lockPoll("alice", &card, chosen.ID)
+	problems, err := env.p.lockPoll("alice", env.poll.ID, chosen.ID)
 	require.NoError(t, err)
 	require.Empty(t, problems)
 	require.NoError(t, env.db.ExpectationsWereMet())
@@ -347,11 +400,13 @@ func TestLockInCreatesTheEventAndAnnouncesIt(t *testing.T) {
 	require.Len(t, env.posts, 1)
 	announcement := env.posts[0].Attachments()[0]
 	assert.Contains(t, announcement.Title, "Dinner is set")
-	require.Len(t, announcement.Actions, 1)
-	assert.Equal(t, "Add sign-up sheet", announcement.Actions[0].Name)
+	assert.Empty(t, announcement.Actions, "adding a sheet is on the organizer card")
+	organizer := env.p.pollOrganizerContent(env.poll)
+	require.Len(t, organizer.Buttons, 1)
+	assert.Equal(t, "Add sign-up sheet", organizer.Buttons[0].Label)
 
 	// A second submission must not make a second event.
-	problems, err = env.p.lockPoll("alice", &card, chosen.ID)
+	problems, err = env.p.lockPoll("alice", env.poll.ID, chosen.ID)
 	require.NoError(t, err)
 	assert.Contains(t, problems[fieldOption], "already")
 }
@@ -362,7 +417,7 @@ func TestFailedLockInReopensThePoll(t *testing.T) {
 	// alice has left the channel since making the poll.
 	env.db.ExpectQuery("SELECT ChannelId FROM ChannelMembers").WillReturnRows(sqlmock.NewRows([]string{"channelid"}))
 
-	problems, err := env.p.lockPoll("alice", &Card{RefID: env.poll.ID}, env.poll.Options[0].ID)
+	problems, err := env.p.lockPoll("alice", env.poll.ID, env.poll.Options[0].ID)
 	require.NoError(t, err)
 	assert.Equal(t, Forbidden.Message, problems[fieldOption])
 	assert.Equal(t, pollOpen, env.poll.Status)
@@ -409,4 +464,49 @@ func TestSetVoteReplacesTheEarlierAnswer(t *testing.T) {
 
 	require.NoError(t, env.p.pollDB().SetVote("opt", "bob", answerNo))
 	require.NoError(t, env.db.ExpectationsWereMet())
+}
+
+func TestPollClosesAtItsDeadline(t *testing.T) {
+	env := newPollEnv(t, "alice")
+	now := time.Now()
+	env.poll.Deadline = now.Add(time.Hour).UnixMilli()
+
+	env.p.closePolls(now)
+	assert.False(t, env.poll.ClosedShown, "not due yet")
+
+	env.poll.Deadline = now.Add(-time.Minute).UnixMilli()
+	env.expectPollCard(true)
+	updated := env.expectRedraw()
+	env.noCard()
+	env.p.closePolls(now)
+	env.p.closePolls(now)
+	require.NoError(t, env.db.ExpectationsWereMet())
+
+	attachments := (*updated).Attachments()
+	assert.Contains(t, attachments[0].Text, "Voting closed")
+	for _, a := range attachments[1:] {
+		require.Len(t, a.Actions, 3)
+		for _, action := range a.Actions {
+			assert.True(t, action.Disabled, "%s should be greyed out", action.Name)
+		}
+	}
+	for _, b := range env.p.pollOrganizerContent(env.poll).Buttons {
+		assert.NotEqual(t, actionClose, b.ID)
+	}
+}
+
+func TestCardsNameTheTimeZone(t *testing.T) {
+	env := newPollEnv(t, "alice")
+	env.poll.Timezone = "America/Denver"
+	env.poll.Deadline = time.Now().Add(time.Hour).UnixMilli()
+	assert.Contains(t, env.p.pollContent(env.poll).Text, "Times in Mountain Time")
+
+	sydney, err := time.LoadLocation("Australia/Sydney")
+	require.NoError(t, err)
+	assert.Equal(t, "Times in Sydney time", timesIn(sydney))
+}
+
+// noCard answers the search for a card that was never posted.
+func (e *pollEnv) noCard() {
+	e.db.ExpectQuery("FROM family_cards").WillReturnRows(sqlmock.NewRows([]string{"id"}))
 }
