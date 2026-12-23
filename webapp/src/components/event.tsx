@@ -61,7 +61,7 @@ import {closeEventModal, eventSelected, updateMembersAddedInEvent, updateSelecte
 import {getMembersAddedInEvent, getSelectedEventTime, selectIsOpenEventModal, selectSelectedEvent} from 'selectors';
 import {ApiClient} from 'client';
 
-import SignupPanel from './signup-panel';
+import SignupPanel, {NewSheetSection, SheetDraft} from './signup-panel';
 import RepeatEventCustom from './repeat-event';
 
 import CalendarRef from './calendar';
@@ -148,6 +148,11 @@ const EventModalComponent = () => {
 
     const usersAddedInEvent = useSelector(getMembersAddedInEvent);
 
+    // A sign-up sheet asked for on an event that isn't saved yet.
+    const [newSheet, setNewSheet] = useState<{draft: SheetDraft | null, problem: string, channel: string}>({draft: null, problem: '', channel: ''});
+    const isNewEvent = selectedEvent?.event?.id == null;
+    const sheetProblem = isNewEvent && newSheet.draft ? newSheet.problem : '';
+
     const [titleEvent, setTitleEvent] = useState('');
     const [descriptionEvent, setDescriptionEvent] = useState('');
 
@@ -198,6 +203,7 @@ const EventModalComponent = () => {
 
         setSelectedVisibility('private');
         setSelectedAlert('');
+        setNewSheet({draft: null, problem: '', channel: ''});
     };
 
     const onTitleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -234,10 +240,13 @@ const EventModalComponent = () => {
     // to everybody. Mattermost's autocomplete returns them, so filter here.
     const notArchived = (list: Channel[]) => (list || []).filter((c) => !c.delete_at);
 
+    // The calendar page has no current team when opened directly.
+    const channelTeamId = async () => CurrentTeamId || (await Client4.getMyTeams())[0]?.id;
+
     const onInputChannelAction = async (event: React.ChangeEvent<HTMLInputElement>) => {
         setSelectedChannelText(event.target.value);
         if (event.target.value !== '') {
-            const resp = await Client4.autocompleteChannels(CurrentTeamId, event.target.value);
+            const resp = await Client4.autocompleteChannels(await channelTeamId(), event.target.value);
             setChannelsAutocomplete(notArchived(resp));
         } else {
             // if channel input empty, remove selected channel and show the full list
@@ -251,7 +260,7 @@ const EventModalComponent = () => {
     // "No results found" until the user guesses that they have to type.
     const loadMyChannels = async () => {
         try {
-            const mine = await Client4.getMyChannels(CurrentTeamId);
+            const mine = await Client4.getMyChannels(await channelTeamId());
             setChannelsAutocomplete(
                 notArchived(mine).filter((c) => c.type === 'O' || c.type === 'P'),
             );
@@ -317,6 +326,26 @@ const EventModalComponent = () => {
                 return;
             }
             CalendarRef.current?.getApi().getEventSources()[0].refetch();
+            if (newSheet.draft) {
+                const sheet = await ApiClient.createSheet(response.data!.id as string, {
+                    channel_id: newSheet.channel,
+                    template: newSheet.draft.template,
+                    slots: newSheet.draft.slots,
+                });
+                if (!sheet.data) {
+                    // The event is saved, so stay on it: Save must not make a second one.
+                    dispatchToast(
+                        <Toast>
+                            <ToastTitle>{`Event saved, but the sign-up sheet wasn't added: ${(sheet as {message?: string}).message || 'something went wrong'}`}</ToastTitle>
+                        </Toast>,
+                        {intent: 'error', timeout: 10000},
+                    );
+                    setIsSaving(false);
+                    setNewSheet({draft: null, problem: '', channel: ''});
+                    dispatch(eventSelected({event: {id: response.data!.id as string, start: selectedEventTime.start, end: selectedEventTime.end}}));
+                    return;
+                }
+            }
             cleanState();
             viewEventModalHandleClose();
         } else {
@@ -833,12 +862,26 @@ const EventModalComponent = () => {
                                 <SignupPanel
                                     eventId={selectedEvent.event.id as string}
                                     at={selectedEvent.event.start?.toISOString()}
+                                    eventChannel={selectedChannel.id}
+                                />
+                            )}
+                            {isNewEvent && isOpenEventModal && (
+                                <NewSheetSection
+                                    draft={newSheet.draft}
+                                    eventChannel={selectedChannel.id}
+                                    onChange={(draft, problem, channel) => setNewSheet({draft, problem, channel})}
                                 />
                             )}
                             <Toaster toasterId={toasterId}/>
                         </DialogContent>
                         <RemoveEventButton/>
                         <DialogActions position='end'>
+                            {sheetProblem && (
+                                <span
+                                    role='alert'
+                                    className='save-problem'
+                                >{`Can't save yet: ${sheetProblem}`}</span>
+                            )}
                             <DialogTrigger disableButtonEnhancement={true}>
                                 <Button
                                     appearance='secondary'
@@ -852,7 +895,7 @@ const EventModalComponent = () => {
                                 appearance='primary'
                                 onClick={onSaveEvent}
                                 icon={isSaving ? (<Spinner size='tiny'/>) : (<Save16Regular/>)}
-                                disabled={isSaving}
+                                disabled={isSaving || Boolean(sheetProblem)}
                             >
                                 {'Save'}
                             </Button>

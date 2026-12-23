@@ -17,6 +17,7 @@ const (
 
 	familyHelp = "#### Family\n" +
 		"- `/family upcoming` — your events for the next 14 days\n" +
+		"- `/family calendar [week|month]` — the coming days, with RSVP counts and sign-ups\n" +
 		"- `/family poll` — ask when works\n" +
 		"- `/family poll manage` — get your organizer card again\n" +
 		"- `/family signup` — add a sign-up sheet to one of your events\n" +
@@ -31,6 +32,7 @@ const (
 var familySubcommands = []struct{ name, description string }{
 	{"help", "What /family can do"},
 	{"upcoming", "Your events for the next 14 days"},
+	{"calendar", "The coming week or month"},
 	{"poll", "Ask when works"},
 	{"signup", "Add a sign-up sheet to your event"},
 	{"event", "Ask who's coming to your event"},
@@ -45,6 +47,10 @@ func createFamilyCommand() *model.Command {
 		data := model.NewAutocompleteData(sub.name, "", sub.description)
 		if sub.name == "poll" || sub.name == "signup" {
 			data.AddCommand(model.NewAutocompleteData(manageOption, "", "Get your organizer card again"))
+		}
+		if sub.name == "calendar" {
+			data.AddCommand(model.NewAutocompleteData(agendaWeek, "", "The next 7 days"))
+			data.AddCommand(model.NewAutocompleteData(agendaMonth, "", "The next 31 days"))
 		}
 		menu.AddCommand(data)
 	}
@@ -67,6 +73,8 @@ func (p *Plugin) executeFamilyCommand(args *model.CommandArgs, action, option st
 		return ephemeral(familyHelp), nil
 	case "upcoming":
 		return p.executeUpcoming(args.UserId, time.Now())
+	case "calendar":
+		return p.executeAgenda(args, option, time.Now()), nil
 	case "poll":
 		if option == manageOption {
 			return p.managePolls(args.UserId, args.ChannelId), nil

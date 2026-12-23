@@ -857,3 +857,8 @@ table {
     gap: 8px;
     padding-left: 12px;
 }
+
+.save-problem {
+    align-self: center;
+    min-width: 280px;
+}

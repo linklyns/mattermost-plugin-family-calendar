@@ -105,6 +105,10 @@ Export CSV, and whatever comes next.
 - Cards link to Google Calendar's template URL and to `/ics/{cardID}`, which needs no login and is
   protected by a signature (`server/calendar_links.go`).
 
+`/family calendar [week|month]` (`server/agenda.go`) is the phone's calendar: a private agenda with a
+button per event. A button links to a card in a channel the person belongs to, or posts them their
+own in the bot's direct message, which stops showing details if they lose access to the event.
+
 ## Keeping cards current
 
 Anything that saves, moves or deletes an event must call `eventChanged` (`server/event_sync.go`),

@@ -66,6 +66,22 @@ func (p *Plugin) writeProblem(w http.ResponseWriter, err error) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
 }
 
+func templateViews() []templateView {
+	views := []templateView{}
+	for _, t := range sheetTemplates {
+		views = append(views, templateView{t.ID, t.Name})
+	}
+	return views
+}
+
+// GetSheetTemplates is for the form of an event that isn't saved yet.
+func (p *Plugin) GetSheetTemplates(w http.ResponseWriter, r *http.Request) {
+	if _, ok := p.sessionFromRequest(w, r); !ok {
+		return
+	}
+	apiResponse(w, templateViews())
+}
+
 func (p *Plugin) eventSignups(userID, eventID string, at time.Time) (*eventSignupView, error) {
 	event, err := p.signupDB().Event(eventID)
 	if err != nil {
@@ -74,10 +90,7 @@ func (p *Plugin) eventSignups(userID, eventID string, at time.Time) (*eventSignu
 	if !p.canViewEvent(userID, event) {
 		return nil, EventNotFound
 	}
-	view := &eventSignupView{}
-	for _, t := range sheetTemplates {
-		view.Templates = append(view.Templates, templateView{t.ID, t.Name})
-	}
+	view := &eventSignupView{Templates: templateViews()}
 	date := p.dateOf(event, at)
 	id, err := p.signupDB().SheetForEvent(eventID, date)
 	if err != nil {

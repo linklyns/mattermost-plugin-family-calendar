@@ -304,6 +304,10 @@ export class ApiClient implements ApiClientInterface {
         return signupRequest(`/events/${eventId}/signup${query}`, 'GET');
     }
 
+    static async getSheetTemplates(): Promise<ApiResponse<{id: string, name: string}[]>> {
+        return signupRequest('/signup/templates', 'GET');
+    }
+
     static async createSheet(eventId: string, sheet: NewSheet): Promise<ApiResponse<{id: string}>> {
         return signupRequest(`/events/${eventId}/signup`, 'POST', sheet);
     }

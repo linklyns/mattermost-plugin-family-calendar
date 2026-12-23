@@ -110,6 +110,10 @@ func (p *Plugin) eventContent(card *EventCard, removedTitle string) (CardContent
 	if o.Cancelled {
 		return CardContent{Title: "Cancelled: " + safeText(title), Text: "**Cancelled**", Color: colorPlain}, nil
 	}
+	// A card opened from the agenda is its opener's own copy.
+	if !p.canViewEvent(card.CreatedBy, o.Event) {
+		return CardContent{Title: "This event is no longer shared with you", Color: colorPlain}, nil
+	}
 
 	when := o.Start.Format("Mon, Jan 2")
 	if !allDay(o.Start, o.End) {
@@ -269,6 +273,9 @@ func (p *Plugin) answer(userID string, card *EventCard, change func(*RSVP)) (RSV
 	}
 	if o.Cancelled {
 		return RSVP{}, ruleError("This event has been cancelled.")
+	}
+	if !p.canViewEvent(card.CreatedBy, o.Event) {
+		return RSVP{}, ruleError("This event is no longer shared with you.")
 	}
 	r, err := p.currentRSVP(userID, card)
 	if err != nil {

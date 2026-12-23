@@ -116,6 +116,19 @@ As `bob` on the phone, in Town Square:
    works only if the address in the link is one your phone can reach (A or B above).
 9. Send `/family event` and pick an event you made: a second kind of start for the same card.
 
+## Calendar on the phone
+
+1. In Town Square, send `/family calendar`. Only you see the list, grouped by day, with head counts
+   and what is still needed.
+2. Tap an event's button, then **Open the card** in the reply. Check the link opens on your phone and
+   the RSVP buttons work there.
+3. Send `/family calendar month`.
+
+## Sheet from the web form
+
+On the web calendar, start a new event, pick a channel, tap **Add sign-up sheet** (the channel is
+already filled in), and Save. The sheet appears in that channel.
+
 ## When an event changes
 
 1. On the web calendar, as the owner, rename and move the event you locked in. The sheet, poll,

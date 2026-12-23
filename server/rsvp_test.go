@@ -191,7 +191,7 @@ func TestRepeatingEventsCountEachDate(t *testing.T) {
 	env, rsvps, card := newEventCardEnv(t)
 	env.signups.events["event1"].Recurrence = "RRULE:FREQ=WEEKLY"
 	card.Occurrence = "2027-01-17"
-	next := &EventCard{ID: "evc2", EventID: "event1", ChannelID: "chan1", Occurrence: "2027-01-24"}
+	next := &EventCard{ID: "evc2", EventID: "event1", ChannelID: "chan1", CreatedBy: "alice", Occurrence: "2027-01-24"}
 	require.NoError(t, rsvps.CreateEventCard(next))
 
 	_, err := env.p.answer("bob", card, func(r *RSVP) { r.Status, r.Kids = rsvpGoing, 2 })

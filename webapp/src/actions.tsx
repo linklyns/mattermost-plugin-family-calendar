@@ -10,7 +10,7 @@ import {CalendarSettings} from './types/settings';
 import {ApiClient} from './client';
 import {CalendarEventNotification, SelectedEventTime} from './types/event';
 
-export const eventSelected = (event: EventClickArg | {event?: {start: Date; end: Date}}) => {
+export const eventSelected = (event: EventClickArg | {event?: {id?: string; start: Date; end: Date}}) => {
     return {
         type: 'eventSelected',
         payload: event,
