@@ -169,7 +169,7 @@ func (p *Plugin) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		insertRows.Close()
 
-		apiResponse(w, &userSettings)
+		apiResponse(w, &requestUserSettings)
 		return
 	}
 

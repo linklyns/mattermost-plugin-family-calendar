@@ -236,6 +236,7 @@ func (p *Plugin) ServeICalFeed(w http.ResponseWriter, r *http.Request) {
 
 	// Update last_used timestamp
 	go func() {
+		defer p.recoverPanic("update token last_used", nil)
 		updateBuilder := sq.Update("calendar_ical_tokens").
 			Set("last_used", time.Now().UTC()).
 			Where(sq.Eq{"token": token}).

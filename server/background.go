@@ -117,6 +117,8 @@ func (b *Background) sendGroupOrPersonalEventNotification(event *Event, processT
 }
 
 func (b *Background) process(t time.Time) {
+	defer b.plugin.recoverPanic("background job", nil)
+
 	// convert time to UTC, if server can be in different timezones
 	t = t.In(time.UTC)
 
@@ -313,43 +315,49 @@ func (b *Background) process(t time.Time) {
 
 	// send notifications, create posts and update processed field
 	for _, value := range events {
-		b.sendWsNotification(value, tickWithZone)
-		if value.Channel != nil {
-			postModel := &model.Post{
-				ChannelId: *value.Channel,
-				UserId:    b.plugin.BotId,
-			}
+		b.notify(value, tickWithZone)
+	}
+}
 
-			postModel.SetProps(b.getMessageProps(value, tickWithZone))
-			_, postErr := b.plugin.API.CreatePost(postModel)
-			if postErr != nil {
-				b.plugin.API.LogError(postErr.Error())
-				continue
-			}
+// notify sends one event's reminder and records that it was sent. A panic here
+// does not stop the other events' reminders.
+func (b *Background) notify(value *Event, tickWithZone time.Time) {
+	defer b.plugin.recoverPanic("reminder for event "+value.Id, nil)
 
-		} else {
-			b.sendGroupOrPersonalEventNotification(value, tickWithZone)
+	b.sendWsNotification(value, tickWithZone)
+	if value.Channel != nil {
+		postModel := &model.Post{
+			ChannelId: *value.Channel,
+			UserId:    b.plugin.BotId,
 		}
 
-		updateBuilder := sq.Update("calendar_events").
-			Set("processed", tickWithZone).
-			Where(sq.Eq{"id": value.Id}).
-			PlaceholderFormat(b.plugin.GetDBPlaceholderFormat())
-		updateSql, updateArgs, updateErrBuilder := updateBuilder.ToSql()
-
-		if updateErrBuilder != nil {
-			b.plugin.API.LogError(updateErrBuilder.Error())
-			continue
+		postModel.SetProps(b.getMessageProps(value, tickWithZone))
+		_, postErr := b.plugin.API.CreatePost(postModel)
+		if postErr != nil {
+			b.plugin.API.LogError(postErr.Error())
+			return
 		}
-		updateRows, errUpdate := b.plugin.DB.Queryx(updateSql, updateArgs...)
-		if errUpdate != nil {
-			b.plugin.API.LogError(errUpdate.Error())
-			continue
-		}
-		updateRows.Close()
 
+	} else {
+		b.sendGroupOrPersonalEventNotification(value, tickWithZone)
 	}
 
+	updateBuilder := sq.Update("calendar_events").
+		Set("processed", tickWithZone).
+		Where(sq.Eq{"id": value.Id}).
+		PlaceholderFormat(b.plugin.GetDBPlaceholderFormat())
+	updateSql, updateArgs, updateErrBuilder := updateBuilder.ToSql()
+
+	if updateErrBuilder != nil {
+		b.plugin.API.LogError(updateErrBuilder.Error())
+		return
+	}
+	updateRows, errUpdate := b.plugin.DB.Queryx(updateSql, updateArgs...)
+	if errUpdate != nil {
+		b.plugin.API.LogError(errUpdate.Error())
+		return
+	}
+	updateRows.Close()
 }
 
 func (b *Background) sendWsNotification(event *Event, processTime time.Time) {

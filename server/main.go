@@ -5,6 +5,6 @@ import (
 )
 
 func main() {
-    pl := &Plugin{}
-    plugin.ClientMain(pl)
+	pl := &Plugin{}
+	plugin.ClientMain(pl)
 }

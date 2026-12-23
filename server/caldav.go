@@ -93,6 +93,7 @@ func (p *Plugin) ServeCalDAV(w http.ResponseWriter, r *http.Request) {
 
 	// Update last_used timestamp
 	go func() {
+		defer p.recoverPanic("update token last_used", nil)
 		updateBuilder := sq.Update("calendar_ical_tokens").
 			Set("last_used", time.Now().UTC()).
 			Where(sq.Eq{"token": token}).
@@ -558,7 +559,7 @@ func (b *CalDAVBackend) handleGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	event, err := b.getEventByID(eventID)
+	event, err := b.plugin.eventForUser(eventID, b.userID)
 	if err != nil {
 		http.Error(w, "Event not found", http.StatusNotFound)
 		return
@@ -680,7 +681,7 @@ func (b *CalDAVBackend) handleDelete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Check if user owns the event
-	event, err := b.getEventByID(eventID)
+	event, err := b.plugin.eventForUser(eventID, b.userID)
 	if err != nil {
 		http.Error(w, "Event not found", http.StatusNotFound)
 		return
@@ -720,28 +721,9 @@ func (b *CalDAVBackend) extractEventID(path string) string {
 	return eventID
 }
 
+// getEventByID reads an event with no permission check.
 func (b *CalDAVBackend) getEventByID(eventID string) (*Event, error) {
-	queryBuilder := sq.Select(
-		"id", "title", "description", "dt_start", "dt_end",
-		"created", "owner", "channel", "recurrent", "recurrence",
-		"color", "team", "visibility", "alert", "alert_time",
-	).
-		From("calendar_events").
-		Where(sq.Eq{"id": eventID}).
-		PlaceholderFormat(b.plugin.GetDBPlaceholderFormat())
-
-	querySql, args, err := queryBuilder.ToSql()
-	if err != nil {
-		return nil, fmt.Errorf("SQL build error: %w", err)
-	}
-
-	var event Event
-	err = b.plugin.DB.Get(&event, querySql, args...)
-	if err != nil {
-		return nil, fmt.Errorf("event not found: %w", err)
-	}
-
-	return &event, nil
+	return b.plugin.loadEvent(eventID)
 }
 
 func (b *CalDAVBackend) eventToICalendarString(event *Event, user *model.User) string {
@@ -875,10 +857,11 @@ func (b *CalDAVBackend) parseICalTime(prop *ics.IANAProperty) time.Time {
 
 func (b *CalDAVBackend) createEvent(event *Event) error {
 	if event.Team == "" {
-		teams, _ := b.plugin.API.GetTeamsForUser(b.userID)
-		if len(teams) > 0 {
-			event.Team = teams[0].Id
+		team, err := b.plugin.resolveTeam(b.userID, event.Channel)
+		if err != nil {
+			return fmt.Errorf("can't find a team: %w", err)
 		}
+		event.Team = team
 	}
 
 	now := time.Now().UTC()

@@ -133,7 +133,9 @@ func (p *Plugin) OnActivate() error {
 }
 
 func (p *Plugin) OnDeactivate() error {
-	GetBackgroundJob().Done <- true
+	if job := GetBackgroundJob(); job != nil {
+		job.Done <- true
+	}
 
 	if p.DB != nil {
 		p.DB.Close()
@@ -144,6 +146,9 @@ func (p *Plugin) OnDeactivate() error {
 
 // handles HTTP requests.
 func (p *Plugin) ServeHTTP(c *plugin.Context, w http.ResponseWriter, r *http.Request) {
+	// Paths can hold calendar feed tokens, so only the method is logged here.
+	defer p.recoverPanic("HTTP "+r.Method, func() { errorResponse(w, SomethingWentWrong) })
+
 	// Log all incoming requests to the plugin for debugging
 	p.API.LogDebug("Plugin HTTP request",
 		"method", r.Method,

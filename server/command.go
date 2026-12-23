@@ -9,7 +9,15 @@ import (
 	"time"
 )
 
-const calCommand = "cal"
+const (
+	calCommand = "cal"
+	calHelp    = "#### Family Calendar\n" +
+		"- `/cal` — today's events\n" +
+		"- `/cal week` — this week's events, Sunday to Saturday\n" +
+		"- `/cal help` — this help\n\n" +
+		"The calendar bot sends the lists to you in a direct message. Times are in your time zone."
+	listTimeLayout = "Mon Jan 2, 3:04 PM"
+)
 
 func (p *Plugin) createCalCommand() (*model.Command, error) {
 	return &model.Command{
@@ -20,7 +28,9 @@ func (p *Plugin) createCalCommand() (*model.Command, error) {
 	}, nil
 }
 
-func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (*model.CommandResponse, *model.AppError) {
+func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (response *model.CommandResponse, appErr *model.AppError) {
+	defer p.recoverPanic("/"+calCommand, func() { response, appErr = nil, SomethingWentWrong })
+
 	split := strings.Fields(args.Command)
 	command := split[0]
 	action := ""
@@ -34,13 +44,15 @@ func (p *Plugin) ExecuteCommand(c *plugin.Context, args *model.CommandArgs) (*mo
 
 	switch action {
 	case "help":
-		p.API.LogError("======help=======")
+		return &model.CommandResponse{
+			ResponseType: model.CommandResponseTypeEphemeral,
+			Text:         calHelp,
+		}, nil
 	case "week":
 		return p.executeWeekCommand(c, args)
 	default:
 		return p.executeTodayCommand(c, args)
 	}
-	return &model.CommandResponse{}, nil
 }
 
 func (p *Plugin) executeTodayCommand(
@@ -81,20 +93,7 @@ func (p *Plugin) executeTodayCommand(
 		events[ind].End = event.End.In(userLoc)
 	}
 
-	message := "| time | title | channel |\n| -----| ------| ------- |\n"
-	for _, event := range events {
-		line := fmt.Sprintf("|%s|%s|", event.Start.Format(EventDateTimeLayout), event.Title)
-		if event.Channel != nil {
-			eventChannel, eventChError := p.API.GetChannel(*event.Channel)
-			if eventChError != nil {
-				continue
-			}
-			line += fmt.Sprintf("%s|", eventChannel.DisplayName)
-		} else {
-			line += fmt.Sprintf("%s|", "empty")
-		}
-		message += fmt.Sprintf("%s\n", line)
-	}
+	message := p.eventTable(events)
 
 	dChannel, dChannelErr := p.API.GetDirectChannel(user.Id, p.BotId)
 	if dChannelErr != nil {
@@ -153,24 +152,7 @@ func (p *Plugin) executeWeekCommand(
 		events[ind].End = event.End.In(userLoc)
 	}
 
-	message := "| time | title | channel |\n| -----| ------| ------- |\n"
-	sort.Slice(events, func(i, j int) bool {
-		return (events)[j].Start.After((events)[i].Start)
-	})
-	for _, event := range events {
-		line := fmt.Sprintf("|%s|%s|", event.Start.Format(EventDateTimeLayout), event.Title)
-		if event.Channel != nil {
-			eventChannel, eventChError := p.API.GetChannel(*event.Channel)
-			if eventChError != nil {
-				p.API.LogError(eventChError.Error())
-				continue
-			}
-			line += fmt.Sprintf("%s|", eventChannel.DisplayName)
-		} else {
-			line += fmt.Sprintf("%s|", "empty")
-		}
-		message += fmt.Sprintf("%s\n", line)
-	}
+	message := p.eventTable(events)
 
 	dChannel, dChannelErr := p.API.GetDirectChannel(user.Id, p.BotId)
 	if dChannelErr != nil {
@@ -187,4 +169,27 @@ func (p *Plugin) executeWeekCommand(
 		return nil, postCreateError
 	}
 	return &model.CommandResponse{}, nil
+}
+
+// eventTable lists events, soonest first. Their times must already be in the reader's zone.
+func (p *Plugin) eventTable(events []Event) string {
+	sort.Slice(events, func(i, j int) bool {
+		return events[i].Start.Before(events[j].Start)
+	})
+
+	cell := strings.NewReplacer("|", "\\|", "\n", " ")
+	message := "| time | title | channel |\n| -----| ------| ------- |\n"
+	for _, event := range events {
+		channelName := "-"
+		if event.Channel != nil {
+			channel, err := p.API.GetChannel(*event.Channel)
+			if err != nil {
+				p.API.LogError(err.Error())
+			} else if channel.DisplayName != "" {
+				channelName = channel.DisplayName
+			}
+		}
+		message += fmt.Sprintf("| %s | %s | %s |\n", event.Start.Format(listTimeLayout), cell.Replace(event.Title), cell.Replace(channelName))
+	}
+	return message
 }

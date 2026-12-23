@@ -52,6 +52,27 @@ var (
 		Where:      PluginId,
 	}
 
+	Forbidden = &model.AppError{
+		Id:         "forbidden",
+		Message:    "You are not allowed to do that",
+		StatusCode: 403,
+		Where:      PluginId,
+	}
+
+	ChannelRequired = &model.AppError{
+		Id:         "channel_required",
+		Message:    "Pick a channel for a channel-visible event",
+		StatusCode: 400,
+		Where:      PluginId,
+	}
+
+	TeamRequired = &model.AppError{
+		Id:         "team_required",
+		Message:    "A team-visible event needs a team",
+		StatusCode: 400,
+		Where:      PluginId,
+	}
+
 	CantMakeMigration = &model.AppError{
 		Id:         "cant_make_migration",
 		Message:    "cant_make_migration",

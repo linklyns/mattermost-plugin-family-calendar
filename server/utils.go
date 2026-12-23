@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"github.com/mattermost/mattermost-server/v6/model"
 	"net/http"
 )
@@ -21,6 +22,15 @@ func errorResponse(w http.ResponseWriter, err *model.AppError) {
 	w.WriteHeader(err.StatusCode)
 	w.Write(model.ToJSON(err))
 	return
+}
+
+// failResponse writes an error returned by the permission and placement checks.
+func failResponse(w http.ResponseWriter, err error) {
+	var appErr *model.AppError
+	if !errors.As(err, &appErr) {
+		appErr = SomethingWentWrong
+	}
+	errorResponse(w, appErr)
 }
 
 func apiResponse(w http.ResponseWriter, res interface{}) {

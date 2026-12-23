@@ -5,11 +5,9 @@ import (
 	sq "github.com/Masterminds/squirrel"
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
-	"github.com/jmoiron/sqlx"
 	"github.com/mattermost/mattermost-server/v6/model"
 	"github.com/teambition/rrule-go"
 	"net/http"
-	"sync"
 	"time"
 )
 
@@ -123,37 +121,15 @@ func (p *Plugin) GetUserEventsUTC(
 		return nil, SomethingWentWrong
 	}
 
-	var rows *sqlx.Rows
-	var errSelect error
-	var userTeams []string
-	var userChannels []string
-
-	var wg sync.WaitGroup
-
-	wg.Add(3)
-
-	go func() {
-		defer wg.Done()
-		rows, errSelect = p.DB.Queryx(querySql, args...)
-	}()
-
-	go func() {
-		defer wg.Done()
-		userTeams, _ = p.GetUserTeams(userId)
-	}()
-
-	go func() {
-		defer wg.Done()
-		userChannels, _ = p.GetUserChannels(userId)
-	}()
-
-	wg.Wait()
-
+	rows, errSelect := p.DB.Queryx(querySql, args...)
 	if errSelect != nil {
 		p.API.LogError(errSelect.Error())
 		return nil, SomethingWentWrong
 	}
 	defer rows.Close()
+
+	userTeams, _ := p.GetUserTeams(userId)
+	userChannels, _ := p.GetUserChannels(userId)
 
 	addedEvent := map[string]bool{}
 	for rows.Next() {
@@ -181,15 +157,15 @@ func (p *Plugin) GetUserEventsUTC(
 			eventDb.End = eventDb.End.In(userLocation)
 		}
 
-		if eventDb.Visibility == VisibilityChannel && eventDb.Channel == nil {
+		if eventDb.Owner != userId && eventDb.Visibility == VisibilityChannel && eventDb.Channel == nil {
 			continue
 		}
 
-		if eventDb.Visibility == VisibilityChannel && !contains[string](userChannels, *eventDb.Channel) {
+		if eventDb.Owner != userId && eventDb.Visibility == VisibilityChannel && !contains[string](userChannels, *eventDb.Channel) {
 			continue
 		}
 
-		if eventDb.Visibility == VisibilityTeam && !contains[string](userTeams, eventDb.Team) {
+		if eventDb.Owner != userId && eventDb.Visibility == VisibilityTeam && !contains[string](userTeams, eventDb.Team) {
 			continue
 		}
 
@@ -279,86 +255,10 @@ func (p *Plugin) GetEvent(w http.ResponseWriter, r *http.Request) {
 		errorResponse(w, InvalidRequestParams)
 		return
 	}
-	queryBuilder := sq.Select().
-		Columns(
-			"ce.id",
-			"ce.title",
-			"ce.dt_start",
-			"ce.dt_end",
-			"ce.created",
-			"ce.updated",
-			"ce.owner",
-			"ce.channel",
-			"ce.recurrence",
-			"ce.color",
-			"ce.description",
-			"ce.visibility",
-			"ce.team",
-			"ce.alert",
-			"ce.alert_time",
-			"cm.member",
-		).
-		From("calendar_events ce").
-		LeftJoin("calendar_members cm ON ce.id = cm.event").
-		Where(sq.Eq{"id": eventId}).PlaceholderFormat(p.GetDBPlaceholderFormat())
-
-	querySql, sqlArgs, toSqlErr := queryBuilder.ToSql()
-	if toSqlErr != nil {
-		errorResponse(w, InvalidRequestParams)
+	event, errEvent := p.eventForUser(eventId, session.UserId)
+	if errEvent != nil {
+		failResponse(w, errEvent)
 		return
-	}
-	rows, errSelect := p.DB.Queryx(querySql, sqlArgs...)
-	if errSelect != nil {
-		p.API.LogError("Selecting data error")
-		errorResponse(w, EventNotFound)
-		return
-	}
-	defer rows.Close()
-
-	type EventFromDb struct {
-		Event
-		User *string `json:"user" db:"member"`
-	}
-
-	var members []string
-	var eventDb EventFromDb
-
-	for rows.Next() {
-		errScan := rows.StructScan(&eventDb)
-
-		if errScan != nil {
-			p.API.LogError("Can't scan row to struct EventFromDb")
-			return
-		}
-
-		if eventDb.User != nil {
-			members = append(members, *eventDb.User)
-		}
-
-	}
-
-	if eventDb.Id == "" {
-		errorResponse(w, EventNotFound)
-		return
-	}
-
-	event := Event{
-		Id:          eventDb.Id,
-		Title:       eventDb.Title,
-		Description: eventDb.Description,
-		Start:       eventDb.Start,
-		End:         eventDb.End,
-		Attendees:   members,
-		Created:     eventDb.Created,
-		Updated:     eventDb.Updated,
-		Owner:       eventDb.Owner,
-		Channel:     eventDb.Channel,
-		Recurrence:  eventDb.Recurrence,
-		Color:       eventDb.Color,
-		Team:        eventDb.Team,
-		Visibility:  eventDb.Visibility,
-		Alert:       eventDb.Alert,
-		AlertTime:   eventDb.AlertTime,
 	}
 
 	userLoc := p.GetUserLocation(user)
@@ -366,9 +266,7 @@ func (p *Plugin) GetEvent(w http.ResponseWriter, r *http.Request) {
 	event.Start = event.Start.In(userLoc)
 	event.End = event.End.In(userLoc)
 
-	apiResponse(w, &event)
-	return
-
+	apiResponse(w, event)
 }
 
 func (p *Plugin) GetEvents(w http.ResponseWriter, r *http.Request) {
@@ -405,6 +303,7 @@ func (p *Plugin) GetEvents(w http.ResponseWriter, r *http.Request) {
 	)
 	if eventsError != nil {
 		errorResponse(w, eventsError)
+		return
 	}
 	apiResponse(w, &events)
 	return
@@ -434,9 +333,8 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if event.Visibility == VisibilityChannel && event.Channel == nil {
-		p.API.LogError("Channel is required for channel visibility")
-		errorResponse(w, CantCreateEvent)
+	if errPlace := p.placeEvent(user.Id, &event, nil); errPlace != nil {
+		failResponse(w, errPlace)
 		return
 	}
 
@@ -574,7 +472,8 @@ func (p *Plugin) CreateEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p *Plugin) RemoveEvent(w http.ResponseWriter, r *http.Request) {
-	if _, ok := p.sessionFromRequest(w, r); !ok {
+	session, ok := p.sessionFromRequest(w, r)
+	if !ok {
 		return
 	}
 
@@ -584,6 +483,16 @@ func (p *Plugin) RemoveEvent(w http.ResponseWriter, r *http.Request) {
 
 	if eventId == "" {
 		errorResponse(w, InvalidRequestParams)
+		return
+	}
+
+	existing, errEvent := p.eventForUser(eventId, session.UserId)
+	if errEvent != nil {
+		failResponse(w, errEvent)
+		return
+	}
+	if existing.Owner != session.UserId {
+		errorResponse(w, Forbidden)
 		return
 	}
 
@@ -637,11 +546,21 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if event.Visibility == VisibilityChannel && event.Channel == nil {
-		p.API.LogError("Channel is required for channel visibility")
-		errorResponse(w, CantUpdateEvent)
+	existing, errEvent := p.eventForUser(event.Id, user.Id)
+	if errEvent != nil {
+		failResponse(w, errEvent)
 		return
 	}
+	if existing.Owner != user.Id {
+		errorResponse(w, Forbidden)
+		return
+	}
+	if errPlace := p.placeEvent(user.Id, &event, existing); errPlace != nil {
+		failResponse(w, errPlace)
+		return
+	}
+	event.Owner = existing.Owner
+	event.Created = existing.Created
 
 	loc := p.GetUserLocation(user)
 
@@ -694,6 +613,8 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		errorResponse(w, CantUpdateEvent)
 		return
 	}
+	// A no-op once the transaction is committed.
+	defer func() { _ = tx.Rollback() }()
 
 	updateFields := map[string]interface{}{
 		"title":       event.Title,
@@ -708,6 +629,7 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		"alert":       event.Alert,
 		"alert_time":  event.AlertTime,
 		"updated":     event.Updated,
+		"team":        event.Team,
 	}
 	updateQueryBuilder := sq.Update("calendar_events").
 		SetMap(updateFields).
@@ -736,9 +658,6 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 	rows, errDelete := tx.Queryx(deleteSql, deleteArgs...)
 	if errDelete != nil {
 		p.API.LogError(errDelete.Error())
-		if rollbackError := tx.Rollback(); rollbackError != nil {
-			p.API.LogError(rollbackError.Error())
-		}
 		errorResponse(w, CantUpdateEvent)
 		return
 	}
@@ -756,9 +675,6 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 
 		if errUpdateAtt != nil {
 			p.API.LogError(errUpdateAtt.Error())
-			if rollbackError := tx.Rollback(); rollbackError != nil {
-				p.API.LogError(rollbackError.Error())
-			}
 
 			errorResponse(w, CantUpdateEvent)
 			return
