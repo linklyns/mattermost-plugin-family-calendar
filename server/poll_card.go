@@ -175,7 +175,7 @@ func (c *pollCard) HandleDialog(string, *Card, string, map[string]interface{}) (
 }
 
 // lockPoll turns one option into a calendar event and announces it.
-func (p *Plugin) lockPoll(userID, pollID, optionID string) (map[string]string, error) {
+func (p *Plugin) lockPoll(userID, pollID, optionID string, announce bool) (map[string]string, error) {
 	p.cardLock.Lock()
 	defer p.cardLock.Unlock()
 
@@ -221,8 +221,10 @@ func (p *Plugin) lockPoll(userID, pollID, optionID string) (map[string]string, e
 
 	// The event exists now, so failing to post about it must not look like a failure.
 	p.redrawPoll(poll)
-	if _, err := p.CreateCard(poll.ChannelID, announcementCardKind, poll.ID, p.announcement(poll, option)); err != nil {
-		p.API.LogError("can't announce a locked poll", "error", err.Error())
+	if announce {
+		if _, err := p.CreateCard(poll.ChannelID, announcementCardKind, poll.ID, p.announcement(poll, option)); err != nil {
+			p.API.LogError("can't announce a locked poll", "error", err.Error())
+		}
 	}
 	return nil, nil
 }

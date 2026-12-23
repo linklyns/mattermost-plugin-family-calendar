@@ -47,6 +47,10 @@ clone, and pass `--repo linklyns/mattermost-plugin-family-calendar --base main` 
 - The acting user is the `Mattermost-User-Id` header, never an id from the request body. Cards check
   that the user can read the channel; each feature checks anything more it needs.
 - Show anything a person typed with `safeText`.
+- **Every dialog needs at least one element, because the mobile app refuses empty dialogs** ("No
+  values to submit"), though the web app allows them. A confirmation gets a real field, such as
+  "Announce in the channel". `showDialog` refuses an empty one, and `server/dialogs_test.go` builds
+  every dialog: add new ones there.
 
 ### Shared cards only show buttons everyone can use
 

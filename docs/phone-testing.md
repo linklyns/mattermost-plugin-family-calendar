@@ -72,7 +72,8 @@ Still on the phone as `bob`, in Town Square:
    still needs alice. The card has no Lock in button.
 8. On the phone as `bob`, open your direct message with **calendar**. The organizer card shows the
    counts and has a Lock in button per date, plus **Close poll**.
-9. Tap a **Lock in** button and confirm. The announcement appears in Town Square.
+9. Tap a **Lock in** button. The form has **Announce in the channel**, switched on. Submit it; the
+   announcement appears in Town Square.
 
 **Reminder** (optional): make another poll with "Vote by" set to tomorrow, two or three minutes
 later than the time now. After that many minutes, people who haven't voted get a direct message

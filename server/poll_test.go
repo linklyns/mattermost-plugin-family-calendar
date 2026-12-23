@@ -286,7 +286,7 @@ func TestPollPermissions(t *testing.T) {
 	})
 	t.Run("only the creator can lock in, even with a signed form", func(t *testing.T) {
 		env := newPollEnv(t, "bob")
-		problems, err := env.p.lockPoll("bob", env.poll.ID, env.poll.Options[0].ID)
+		problems, err := env.p.lockPoll("bob", env.poll.ID, env.poll.Options[0].ID, true)
 		require.NoError(t, err)
 		assert.NotEmpty(t, problems)
 		assert.Equal(t, pollOpen, env.poll.Status)
@@ -387,7 +387,7 @@ func TestLockInCreatesTheEventAndAnnouncesIt(t *testing.T) {
 	env.noCard()
 	env.db.ExpectExec("INSERT INTO family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
 
-	problems, err := env.p.lockPoll("alice", env.poll.ID, chosen.ID)
+	problems, err := env.p.lockPoll("alice", env.poll.ID, chosen.ID, true)
 	require.NoError(t, err)
 	require.Empty(t, problems)
 	require.NoError(t, env.db.ExpectationsWereMet())
@@ -406,7 +406,7 @@ func TestLockInCreatesTheEventAndAnnouncesIt(t *testing.T) {
 	assert.Equal(t, "Add sign-up sheet", organizer.Buttons[0].Label)
 
 	// A second submission must not make a second event.
-	problems, err = env.p.lockPoll("alice", env.poll.ID, chosen.ID)
+	problems, err = env.p.lockPoll("alice", env.poll.ID, chosen.ID, true)
 	require.NoError(t, err)
 	assert.Contains(t, problems[fieldOption], "already")
 }
@@ -417,7 +417,7 @@ func TestFailedLockInReopensThePoll(t *testing.T) {
 	// alice has left the channel since making the poll.
 	env.db.ExpectQuery("SELECT ChannelId FROM ChannelMembers").WillReturnRows(sqlmock.NewRows([]string{"channelid"}))
 
-	problems, err := env.p.lockPoll("alice", env.poll.ID, env.poll.Options[0].ID)
+	problems, err := env.p.lockPoll("alice", env.poll.ID, env.poll.Options[0].ID, true)
 	require.NoError(t, err)
 	assert.Equal(t, Forbidden.Message, problems[fieldOption])
 	assert.Equal(t, pollOpen, env.poll.Status)

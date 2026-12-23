@@ -19,6 +19,8 @@ const (
 	actionClose    = "close"
 	actionNewSheet = "newsheet"
 	actionLockOne  = "lock" // followed by the option's id
+
+	fieldAnnounce = "announce"
 )
 
 // postPrivateCard puts a card in one person's direct message with the bot, replacing
@@ -158,14 +160,19 @@ func (c *pollOrganizerCard) HandleAction(userID string, card *Card, action, trig
 		CallbackId:       action,
 		Title:            "Lock in this date?",
 		SubmitLabel:      "Lock in",
-		IntroductionText: "**" + option.label(poll.location()) + "** will go on the calendar and be announced.",
+		IntroductionText: "**" + option.label(poll.location()) + "** will go on the calendar.",
+		Elements: []model.DialogElement{{
+			Name: fieldAnnounce, DisplayName: "Announce in the channel", Type: "bool",
+			Placeholder: "Post an announcement", Default: "true", Optional: true,
+		}},
 	})
 }
 
 func (c *pollOrganizerCard) HandleDialog(userID string, card *Card, callbackID string, submission map[string]interface{}) (map[string]string, error) {
 	p := c.p
 	if optionID, found := strings.CutPrefix(callbackID, actionLockOne); found {
-		problems, err := p.lockPoll(userID, card.RefID, optionID)
+		announce, sent := submission[fieldAnnounce].(bool)
+		problems, err := p.lockPoll(userID, card.RefID, optionID, announce || !sent)
 		if len(problems) > 0 {
 			return nil, dialogMessage(problems[fieldOption])
 		}

@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -78,6 +79,15 @@ func (p *Plugin) openDialog(userID, triggerID string, card *Card, dialog model.D
 	}
 	dialog.State = string(state)
 
+	return p.showDialog(triggerID, dialog)
+}
+
+// showDialog is the only way a dialog reaches Mattermost. The mobile app can't submit
+// one without elements ("No values to submit"), so none may be shown.
+func (p *Plugin) showDialog(triggerID string, dialog model.Dialog) error {
+	if len(dialog.Elements) == 0 {
+		return fmt.Errorf("dialog %q has no elements", dialog.Title)
+	}
 	if appErr := p.API.OpenInteractiveDialog(model.OpenDialogRequest{
 		TriggerId: triggerID,
 		URL:       "/plugins/" + PluginId + dialogPath,
@@ -100,14 +110,7 @@ func (p *Plugin) openForm(userID, triggerID, channelID, form string, dialog mode
 		return err
 	}
 	dialog.State = string(state)
-	if appErr := p.API.OpenInteractiveDialog(model.OpenDialogRequest{
-		TriggerId: triggerID,
-		URL:       "/plugins/" + PluginId + dialogPath,
-		Dialog:    dialog,
-	}); appErr != nil {
-		return appErr
-	}
-	return nil
+	return p.showDialog(triggerID, dialog)
 }
 
 func (p *Plugin) handleForm(w http.ResponseWriter, userID string, request *model.SubmitDialogRequest, state map[string]string) {
