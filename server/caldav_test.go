@@ -30,8 +30,8 @@ func TestCalDAVBackend_extractEventID(t *testing.T) {
 		path     string
 		expected string
 	}{
-		{"/plugins/com.dmkir.calendar/caldav/token/calendar/event-123.ics", "event-123"},
-		{"/plugins/com.dmkir.calendar/caldav/token/calendar/abc-def-ghi.ics", "abc-def-ghi"},
+		{"/plugins/com.lincolnlyons.familycalendar/caldav/token/calendar/event-123.ics", "event-123"},
+		{"/plugins/com.lincolnlyons.familycalendar/caldav/token/calendar/abc-def-ghi.ics", "abc-def-ghi"},
 		{"/calendar/event-123.ics", "event-123"},
 		{"/calendar/", ""},
 		{"/calendar", ""},

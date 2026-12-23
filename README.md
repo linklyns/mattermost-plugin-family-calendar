@@ -1,10 +1,11 @@
-# Mattermost Calendar Plugin
+# Family Calendar
+
+A family calendar plugin for Mattermost, forked from [dmitrijkir/mattermost-plugin-calendar](https://github.com/dmitrijkir/mattermost-plugin-calendar). See [CLAUDE.md](CLAUDE.md) for goals and local development.
 
 
 ![calendar_screen](https://github.com/dmitrijkir/mattermost-plugin-calendar/assets/22306239/6c59b90f-9798-4ab4-9de7-e0b9d90ec6bc)
 
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
-[![Release](https://img.shields.io/github/v/release/dmitrijkir/mattermost-plugin-calendar?include_prereleases)](https://github.com/dmitrijkir/mattermost-plugin-calendar/releases/v0.1.0-alpha)
 ---
 
 The Mattermost Calendar Plugin is a powerful tool to help you schedule and manage team meetings and events directly within Mattermost.
@@ -40,7 +41,7 @@ CalDAV allows you to sync your Mattermost calendar with external calendar applic
 1. Go to **System Settings** → **Internet Accounts** → **Add Account** → **Other** → **CalDAV Account**
 2. Select **Manual** configuration
 3. Enter:
-   - **Server:** Your CalDAV URL (e.g., `https://your-mattermost.com/plugins/com.dmkir.calendar/caldav/{token}/`)
+   - **Server:** Your CalDAV URL (e.g., `https://your-mattermost.com/plugins/com.lincolnlyons.familycalendar/caldav/{token}/`)
    - **Username:** Any value (e.g., `user`)
    - **Password:** Any value (e.g., `pass`)
 4. Click **Sign In**
@@ -70,7 +71,7 @@ Use the CalDAV URL from the plugin settings. When prompted for credentials, ente
 
 To install the Mattermost Calendar Plugin, follow these steps:
 
-1. Download the latest release from the [Releases](https://github.com/dmitrijkir/mattermost-plugin-calendar/releases) page.
+1. Build the plugin bundle with `make dist` (it is written to `dist/`).
 2. Upload the plugin to your Mattermost server.
 3. Enable the plugin in your Mattermost settings.
 
@@ -104,7 +105,7 @@ We welcome contributions to the Mattermost Calendar Plugin!
 
 ## Support
 
-If you encounter any issues or have questions, please create a [GitHub Issue](https://github.com/dmitrijkir/mattermost-plugin-calendar/issues).
+If you encounter any issues or have questions, please create a [GitHub Issue](https://github.com/linklyns/mattermost-plugin-family-calendar/issues).
 
 
 ## License

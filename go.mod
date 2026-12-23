@@ -1,4 +1,4 @@
-module github.com/dmkir/calendar
+module github.com/linklyns/mattermost-plugin-family-calendar
 
 go 1.18
 

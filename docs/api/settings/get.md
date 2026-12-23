@@ -15,7 +15,7 @@
 
 ```javascript
   curl
-'http://localhost:8065/plugins/com.dmkir.calendar/settings'
+'http://localhost:8065/plugins/com.lincolnlyons.familycalendar/settings'
  ```
 
 ## Example response
