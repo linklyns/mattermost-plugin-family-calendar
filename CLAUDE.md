@@ -48,6 +48,18 @@ clone, and pass `--repo linklyns/mattermost-plugin-family-calendar --base main` 
   that the user can read the channel; each feature checks anything more it needs.
 - Show anything a person typed with `safeText`.
 
+## Date polls
+
+- `/family poll` (dialog) and "New poll" on the web calendar both go through `createPoll`
+  (`server/poll_create.go`). Tables: `family_polls`, `family_poll_options`, `family_poll_votes`.
+- Ranking (`server/poll.go`): yes is 2, "if needed" 1. Dates a must-attend person hasn't said yes or
+  "if needed" to rank last.
+- Times are read and shown in the creator's time zone. No votes after the deadline.
+- Only the creator can lock in (`server/poll_card.go`). The event is saved with `createEvent`, the
+  same code the web form uses.
+- One day before the deadline, channel members who haven't voted get a direct message
+  (`server/poll_remind.go`). Polls made with under a day to go send none.
+
 ## Conventions
 
 - New tables are prefixed `family_`.
@@ -95,7 +107,8 @@ Keep these when adding endpoints (`server/access.go`):
 Phase 1 (2026-12-23) fixed the problems found in upstream during setup. Still open:
 
 - Reminders are plain text with no buttons, so nothing can be done from them on mobile.
-- `/family poll`, `signup` and `mine` are stubs.
+- `/family signup` and `mine` are stubs, as is "Add sign-up sheet" on a locked poll.
+- A poll card isn't redrawn when its deadline passes; a tap then says voting has closed.
 - `/family demo` is a test command; remove it once a real card exists.
 - The webapp is built on `mattermost-redux` 5.33, which is no longer maintained. It brings in
   dependencies with known vulnerabilities (`npm audit --omit=dev`: 2 critical, 1 high, 5 moderate)

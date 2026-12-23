@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
 )
@@ -16,6 +17,8 @@ import (
 const (
 	userIDHeader    = "Mattermost-User-Id"
 	contextDialog   = "dialog"
+	contextForm     = "form"
+	contextChannel  = "channel_id"
 	maxRequestBytes = 64 * 1024
 )
 
@@ -30,7 +33,9 @@ type cardKind interface {
 
 func (p *Plugin) cardKinds() map[string]cardKind {
 	return map[string]cardKind{
-		demoCardKind: &demoCard{p},
+		demoCardKind:         &demoCard{p},
+		pollCardKind:         &pollCard{p},
+		announcementCardKind: &announcementCard{p},
 	}
 }
 
@@ -75,6 +80,62 @@ func (p *Plugin) openDialog(userID, triggerID string, card *Card, dialog model.D
 		return appErr
 	}
 	return nil
+}
+
+// openForm shows a dialog that starts something new in a channel, before any card
+// exists. Like openDialog, it only works for the user who opened it.
+func (p *Plugin) openForm(userID, triggerID, channelID, form string, dialog model.Dialog) error {
+	signature, err := p.sign(contextDialog, form, channelID, userID)
+	if err != nil {
+		return err
+	}
+	state, err := json.Marshal(map[string]string{contextForm: form, contextChannel: channelID, contextSignature: signature})
+	if err != nil {
+		return err
+	}
+	dialog.State = string(state)
+	if appErr := p.API.OpenInteractiveDialog(model.OpenDialogRequest{
+		TriggerId: triggerID,
+		URL:       "/plugins/" + PluginId + dialogPath,
+		Dialog:    dialog,
+	}); appErr != nil {
+		return appErr
+	}
+	return nil
+}
+
+func (p *Plugin) handleForm(w http.ResponseWriter, userID string, request *model.SubmitDialogRequest, state map[string]string) {
+	form, channelID := state[contextForm], state[contextChannel]
+	if request.UserId != userID || form != formPoll ||
+		!p.validSignature(state[contextSignature], contextDialog, form, channelID, userID) {
+		errorResponse(w, Forbidden)
+		return
+	}
+	if request.Cancelled {
+		writeJSON(w, &model.SubmitDialogResponse{})
+		return
+	}
+	if !p.canStartPoll(userID, channelID) {
+		errorResponse(w, Forbidden)
+		return
+	}
+	text := func(name string) string {
+		s, _ := request.Submission[name].(string)
+		return s
+	}
+	_, problems, err := p.createPoll(userID, channelID, pollInput{
+		Title:       text(fieldTitle),
+		Description: text(fieldDescription),
+		Options:     text(fieldOptions),
+		Deadline:    text(fieldDeadline),
+		MustAttend:  stringList(request.Submission[fieldMustAttend]),
+	}, time.Now())
+	response := &model.SubmitDialogResponse{Errors: problems}
+	if err != nil {
+		p.API.LogError("can't create a poll", "error", err.Error())
+		response.Error = "Sorry, that didn't work. Please try again."
+	}
+	writeJSON(w, response)
 }
 
 func (p *Plugin) handlePostAction(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +194,10 @@ func (p *Plugin) handleDialog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if state[contextForm] != "" {
+		p.handleForm(w, userID, &request, state)
+		return
+	}
 	if request.UserId != userID || !p.validSignature(state[contextSignature], contextDialog, state[contextCardID], userID) {
 		errorResponse(w, Forbidden)
 		return

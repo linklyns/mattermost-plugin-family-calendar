@@ -23,12 +23,14 @@ import {CalendarSettings} from '../types/settings';
 
 import CalendarRef from './calendar';
 import ICalSettings from './ical-settings';
+import PollModal from './poll-modal';
 
 const HeaderComponent = () => {
     const dispatch = useDispatch<any>();
     const settings: CalendarSettings = useSelector(getCalendarSettings);
     const [settingsPanelOpen, setSettingsPanelOpen] = useState<boolean>(false);
     const [selectedView, setSelectedView] = useState<string>('timeGridWeek');
+    const [isPollOpen, setIsPollOpen] = useState<boolean>(false);
 
     const dayDropdown = useId('dropdown-dayDropdown');
     const dropdownDaysOfWeek = [
@@ -117,6 +119,11 @@ const HeaderComponent = () => {
                 </DrawerBody>
             </DrawerOverlay>
 
+            <PollModal
+                open={isPollOpen}
+                onClose={() => setIsPollOpen(false)}
+            />
+
             <div className='calendar-header-toolbar'>
                 <div className='left-allign-header-toolbar-item'>
                     <Button
@@ -141,6 +148,10 @@ const HeaderComponent = () => {
                     >
                         <div className='create-event-button-text'>New event</div>
                     </Button>
+                    <Button
+                        appearance='subtle'
+                        onClick={() => setIsPollOpen(true)}
+                    >New poll</Button>
                     <Button
                         appearance='subtle'
                         icon={<CalendarDay20Regular/>}

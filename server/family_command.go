@@ -17,7 +17,7 @@ const (
 
 	familyHelp = "#### Family\n" +
 		"- `/family upcoming` — your events for the next 14 days\n" +
-		"- `/family poll` — ask when works (coming soon)\n" +
+		"- `/family poll` — ask when works\n" +
 		"- `/family signup` — sign-up sheets (coming soon)\n" +
 		"- `/family mine` — what you signed up for (coming soon)\n" +
 		"- `/family demo` — post a test card with buttons\n" +
@@ -27,7 +27,7 @@ const (
 var familySubcommands = []struct{ name, description string }{
 	{"help", "What /family can do"},
 	{"upcoming", "Your events for the next 14 days"},
-	{"poll", "Ask when works (coming soon)"},
+	{"poll", "Ask when works"},
 	{"signup", "Sign-up sheets (coming soon)"},
 	{"mine", "What you signed up for (coming soon)"},
 	{"demo", "Post a test card with buttons"},
@@ -57,7 +57,16 @@ func (p *Plugin) executeFamilyCommand(args *model.CommandArgs, action string) (*
 		return ephemeral(familyHelp), nil
 	case "upcoming":
 		return p.executeUpcoming(args.UserId, time.Now())
-	case "poll", "signup", "mine":
+	case "poll":
+		if !p.canStartPoll(args.UserId, args.ChannelId) {
+			return ephemeral("You can't start a poll here."), nil
+		}
+		if err := p.openForm(args.UserId, args.TriggerId, args.ChannelId, formPoll, pollDialog()); err != nil {
+			p.API.LogError("can't open the poll dialog", "error", err.Error())
+			return ephemeral("Sorry, I couldn't open the poll form."), nil
+		}
+		return &model.CommandResponse{}, nil
+	case "signup", "mine":
 		return ephemeral("`/family " + action + "` is coming soon."), nil
 	case "demo":
 		if _, err := p.CreateCard(args.ChannelId, demoCardKind, model.NewId(), p.demoContent(demoState{})); err != nil {

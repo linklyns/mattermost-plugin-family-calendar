@@ -1,0 +1,309 @@
+package main
+
+// The poll's card, the votes and the lock-in.
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/mattermost/mattermost/server/public/model"
+)
+
+const (
+	announcementCardKind = "pollresult"
+
+	actionYes      = "yes"
+	actionIfNeeded = "maybe"
+	actionNo       = "no"
+	actionLock     = "lockin"
+	actionSignup   = "signup"
+
+	fieldOption = "option"
+
+	colorPlain = "#8b8d97"
+	colorPoll  = "#166de0"
+	colorBest  = "#2d9f4a"
+)
+
+// The vote buttons' ids are the answer followed by the option's id.
+var voteActions = map[string]string{actionYes: answerYes, actionIfNeeded: answerIfNeeded, actionNo: answerNo}
+
+func (poll *Poll) location() *time.Location {
+	loc, err := time.LoadLocation(poll.Timezone)
+	if err != nil {
+		return time.UTC
+	}
+	return loc
+}
+
+// names shows people as a list, looking each one up once.
+func (p *Plugin) names(cache map[string]string, ids []string) string {
+	names := make([]string, len(ids))
+	for i, id := range ids {
+		if cache[id] == "" {
+			cache[id] = safeText(p.displayName(id))
+		}
+		names[i] = cache[id]
+	}
+	return strings.Join(names, ", ")
+}
+
+func (p *Plugin) pollContent(poll *Poll) CardContent {
+	loc := poll.location()
+	cache := map[string]string{}
+	locked := poll.Status == pollLocked
+
+	lines := []string{}
+	if poll.Description != "" {
+		lines = append(lines, safeText(poll.Description))
+	}
+	if len(poll.MustAttend) > 0 {
+		lines = append(lines, "Must attend: "+p.names(cache, poll.MustAttend))
+	}
+	switch {
+	case locked:
+		if o := poll.option(poll.LockedOption); o != nil {
+			lines = append(lines, ":lock: **Locked in: "+o.label(loc)+"**")
+		}
+	case poll.Deadline > 0:
+		lines = append(lines, "Vote by "+time.UnixMilli(poll.Deadline).In(loc).Format("Mon, Jan 2 at 3:04 PM MST"))
+	}
+
+	content := CardContent{
+		Title: "When works for you? " + safeText(poll.Title),
+		Text:  strings.Join(lines, "\n"),
+		Color: colorPoll,
+	}
+	if !locked {
+		content.Buttons = []CardButton{{ID: actionLock, Label: "Lock in"}}
+	}
+
+	best := poll.best()
+	for _, o := range poll.Options {
+		section := CardContent{Title: o.label(loc), Color: colorPlain}
+		if (locked && o.ID == poll.LockedOption) || (!locked && best[o.ID]) {
+			section.Color = colorBest
+			section.Title = ":star: " + section.Title
+		}
+
+		tally := []string{}
+		for _, t := range []struct{ answer, label string }{{answerYes, "Yes"}, {answerIfNeeded, "If needed"}} {
+			voters := o.voters(t.answer)
+			line := fmt.Sprintf("**%s: %d**", t.label, len(voters))
+			if len(voters) > 0 {
+				line += " — " + p.names(cache, voters)
+			}
+			tally = append(tally, line)
+		}
+		if missing := poll.missing(o); len(missing) > 0 {
+			tally = append(tally, "_Still needs "+p.names(cache, missing)+"_")
+		}
+		section.Text = strings.Join(tally, "\n")
+
+		if !locked {
+			section.Buttons = []CardButton{
+				{ID: actionYes + o.ID, Label: "Yes", Style: "success"},
+				{ID: actionIfNeeded + o.ID, Label: "If needed"},
+				{ID: actionNo + o.ID, Label: "No"},
+			}
+		}
+		content.Sections = append(content.Sections, section)
+	}
+	return content
+}
+
+type pollCard struct{ p *Plugin }
+
+// parseVote splits a vote button's id.
+func parseVote(action string) (answer, optionID string, ok bool) {
+	for prefix, a := range voteActions {
+		if id, found := strings.CutPrefix(action, prefix); found && model.IsValidId(id) {
+			return a, id, true
+		}
+	}
+	return "", "", false
+}
+
+func (c *pollCard) HandleAction(userID string, card *Card, action, triggerID string) (string, error) {
+	p := c.p
+	p.cardLock.Lock()
+	defer p.cardLock.Unlock()
+
+	poll, err := p.pollDB().Get(card.RefID)
+	if err != nil {
+		return "", err
+	}
+	if poll.Status != pollOpen {
+		return "This poll is already locked in.", nil
+	}
+
+	if action == actionLock {
+		if userID != poll.CreatorID {
+			return "Only " + safeText(p.displayName(poll.CreatorID)) + ", who made this poll, can lock it in.", nil
+		}
+		return "", p.openDialog(userID, triggerID, card, lockDialog(poll))
+	}
+
+	answer, optionID, ok := parseVote(action)
+	option := poll.option(optionID)
+	if !ok || option == nil {
+		return "", fmt.Errorf("unknown poll action %q", action)
+	}
+	if poll.Deadline > 0 && time.Now().UnixMilli() > poll.Deadline {
+		return "Voting on this poll has closed.", nil
+	}
+	if err := p.pollDB().SetVote(optionID, userID, answer); err != nil {
+		return "", err
+	}
+	option.Votes[userID] = answer
+	return "", p.UpdateCard(card, p.pollContent(poll))
+}
+
+func lockDialog(poll *Poll) model.Dialog {
+	loc := poll.location()
+	choices := []*model.PostActionOptions{}
+	for _, o := range poll.ranked() {
+		choices = append(choices, &model.PostActionOptions{
+			Text:  fmt.Sprintf("%s (score %d)", o.label(loc), o.score()),
+			Value: o.ID,
+		})
+	}
+	return model.Dialog{
+		CallbackId:  actionLock,
+		Title:       "Lock in a date",
+		SubmitLabel: "Lock in",
+		Elements: []model.DialogElement{{
+			DisplayName: "Date", Name: fieldOption, Type: "select",
+			Options: choices, Default: choices[0].Value,
+			HelpText: "Best first. This adds it to the calendar.",
+		}},
+	}
+}
+
+func (c *pollCard) HandleDialog(userID string, card *Card, submission map[string]interface{}) (map[string]string, error) {
+	optionID, _ := submission[fieldOption].(string)
+	return c.p.lockPoll(userID, card, optionID)
+}
+
+// lockPoll turns one option into a calendar event and announces it.
+func (p *Plugin) lockPoll(userID string, card *Card, optionID string) (map[string]string, error) {
+	p.cardLock.Lock()
+	defer p.cardLock.Unlock()
+
+	poll, err := p.pollDB().Get(card.RefID)
+	if err != nil {
+		return nil, err
+	}
+	if userID != poll.CreatorID {
+		return map[string]string{fieldOption: "Only the person who made the poll can lock it in."}, nil
+	}
+	option := poll.option(optionID)
+	if option == nil {
+		return map[string]string{fieldOption: "Pick a date."}, nil
+	}
+	// Claim the poll first, so that two submissions can't make two events.
+	claimed, err := p.pollDB().Transition(poll.ID, pollOpen, pollLocking)
+	if err != nil {
+		return nil, err
+	}
+	if !claimed {
+		return map[string]string{fieldOption: "This poll is already locked in."}, nil
+	}
+
+	event, err := p.pollEvent(poll, option)
+	if err == nil {
+		err = p.createEvent(userID, event)
+	}
+	if err != nil {
+		if _, undo := p.pollDB().Transition(poll.ID, pollLocking, pollOpen); undo != nil {
+			p.API.LogError("can't reopen a poll", "error", undo.Error())
+		}
+		var appErr *model.AppError
+		if errors.As(err, &appErr) {
+			return map[string]string{fieldOption: appErr.Message}, nil
+		}
+		return nil, err
+	}
+
+	if err := p.pollDB().SetLockedOption(poll.ID, option.ID); err != nil {
+		return nil, err
+	}
+	poll.Status, poll.LockedOption = pollLocked, option.ID
+
+	// The event exists now, so failing to post about it must not look like a failure.
+	if err := p.UpdateCard(card, p.pollContent(poll)); err != nil {
+		p.API.LogError("can't redraw a locked poll", "error", err.Error())
+	}
+	if _, err := p.CreateCard(poll.ChannelID, announcementCardKind, poll.ID, p.announcement(poll, option)); err != nil {
+		p.API.LogError("can't announce a locked poll", "error", err.Error())
+	}
+	return nil, nil
+}
+
+// pollEvent is the calendar event for an option. Those who can come are its attendees.
+func (p *Plugin) pollEvent(poll *Poll, option *PollOption) (*Event, error) {
+	channel, appErr := p.API.GetChannel(poll.ChannelID)
+	if appErr != nil {
+		return nil, appErr
+	}
+	color := DefaultColor
+	event := &Event{
+		Title:       poll.Title,
+		Description: poll.Description,
+		Channel:     &poll.ChannelID,
+		Visibility:  VisibilityChannel,
+		Color:       &color,
+		Attendees:   append(option.voters(answerYes), option.voters(answerIfNeeded)...),
+	}
+
+	if option.Date != "" {
+		day, err := time.ParseInLocation(time.DateOnly, option.Date, poll.location())
+		if err != nil {
+			return nil, err
+		}
+		event.Start, event.End = day.UTC(), day.AddDate(0, 0, 1).Add(-time.Minute).UTC()
+	} else {
+		event.Start, event.End = time.UnixMilli(option.Start).UTC(), time.UnixMilli(option.End).UTC()
+	}
+
+	// A direct or group message has no team or channel list to be visible to.
+	if channel.Type == model.ChannelTypeDirect || channel.Type == model.ChannelTypeGroup {
+		event.Visibility = VisibilityPrivate
+		members, appErr := p.API.GetChannelMembers(channel.Id, 0, 100)
+		if appErr != nil {
+			return nil, appErr
+		}
+		for _, m := range members {
+			if m.UserId != p.BotId && !slices.Contains(event.Attendees, m.UserId) {
+				event.Attendees = append(event.Attendees, m.UserId)
+			}
+		}
+	}
+	return event, nil
+}
+
+func (p *Plugin) announcement(poll *Poll, option *PollOption) CardContent {
+	text := fmt.Sprintf("**%s**\nIt's on the calendar.", option.label(poll.location()))
+	if coming := append(option.voters(answerYes), option.voters(answerIfNeeded)...); len(coming) > 0 {
+		text += "\nComing: " + p.names(map[string]string{}, coming)
+	}
+	return CardContent{
+		Title:   ":tada: " + safeText(poll.Title) + " is set",
+		Text:    text,
+		Color:   colorBest,
+		Buttons: []CardButton{{ID: actionSignup, Label: "Add sign-up sheet", Style: "primary"}},
+	}
+}
+
+type announcementCard struct{ p *Plugin }
+
+func (a *announcementCard) HandleAction(string, *Card, string, string) (string, error) {
+	return "Sign-up sheets are coming soon.", nil
+}
+
+func (a *announcementCard) HandleDialog(string, *Card, map[string]interface{}) (map[string]string, error) {
+	return nil, errors.New("the announcement has no dialog")
+}

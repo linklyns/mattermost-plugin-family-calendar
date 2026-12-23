@@ -832,3 +832,14 @@ table {
     display: flex;
     gap: 8px;
 }
+
+.poll-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.poll-members {
+    display: flex;
+    flex-wrap: wrap;
+}

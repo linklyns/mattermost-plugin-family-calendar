@@ -42,6 +42,8 @@ type CardContent struct {
 	Color   string
 	Fields  []CardField
 	Buttons []CardButton
+	// Sections are further blocks under the card, each with its own buttons.
+	Sections []CardContent
 }
 
 type CardField struct {
@@ -133,7 +135,37 @@ func (p *Plugin) UpdateCard(card *Card, content CardContent) error {
 	return err
 }
 
+// cardByRef finds the card that shows something.
+func (p *Plugin) cardByRef(kind, refID string) (*Card, error) {
+	query, args, err := sq.Select("id", "post_id", "channel_id", "kind", "ref_id").
+		From("family_cards").
+		Where(sq.And{sq.Eq{"kind": kind}, sq.Eq{"ref_id": refID}}).
+		PlaceholderFormat(p.GetDBPlaceholderFormat()).
+		ToSql()
+	if err != nil {
+		return nil, err
+	}
+	var card Card
+	if err := p.DB.Get(&card, query, args...); err != nil {
+		return nil, err
+	}
+	return &card, nil
+}
+
 func (p *Plugin) renderCard(post *model.Post, card *Card, content CardContent) error {
+	attachments := []*model.MessageAttachment{}
+	for _, block := range append([]CardContent{content}, content.Sections...) {
+		attachment, err := p.renderAttachment(card, block)
+		if err != nil {
+			return err
+		}
+		attachments = append(attachments, attachment)
+	}
+	post.AddProp("attachments", attachments)
+	return nil
+}
+
+func (p *Plugin) renderAttachment(card *Card, content CardContent) (*model.MessageAttachment, error) {
 	attachment := &model.MessageAttachment{
 		Fallback: content.Title,
 		Title:    content.Title,
@@ -150,7 +182,7 @@ func (p *Plugin) renderCard(post *model.Post, card *Card, content CardContent) e
 	for _, button := range content.Buttons {
 		signature, err := p.sign(contextAction, card.ID, button.ID)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		attachment.Actions = append(attachment.Actions, &model.PostAction{
 			Id:    button.ID,
@@ -168,8 +200,7 @@ func (p *Plugin) renderCard(post *model.Post, card *Card, content CardContent) e
 			},
 		})
 	}
-	post.AddProp("attachments", []*model.MessageAttachment{attachment})
-	return nil
+	return attachment, nil
 }
 
 // sign ties values to this server, so that a request can't name a card, button or user
