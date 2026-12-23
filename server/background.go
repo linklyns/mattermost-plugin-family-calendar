@@ -185,7 +185,7 @@ func (b *Background) process(t time.Time) {
 			"ce.team",
 		).
 		From("calendar_events ce").
-		LeftJoin("calendar_members cm ON ce.id = cm.event").
+		LeftJoin("calendar_members cm ON ce.id = cm.event AND cm.status <> 'no'").
 		Where(sq.And{
 			sq.Or{
 				sq.Eq{"ce.dt_start": tickWithZone},

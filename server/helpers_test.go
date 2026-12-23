@@ -118,6 +118,9 @@ func (e *testEnv) expectEvent(ev testEvent, attendees ...string) {
 // expectWrites mocks every statement an update or delete runs, so that a handler which
 // skips its permission check succeeds and fails the test.
 func (e *testEnv) expectWrites() {
+	// Saving an event reads the answers already given, to keep them.
+	e.db.ExpectQuery("SELECT member, status FROM calendar_members").
+		WillReturnRows(sqlmock.NewRows([]string{"member", "status"}))
 	ok := func() *sqlmock.Rows { return sqlmock.NewRows([]string{"id"}) }
 	e.db.ExpectBegin()
 	e.db.ExpectQuery("UPDATE calendar_events").WillReturnRows(ok())

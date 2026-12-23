@@ -21,6 +21,8 @@ const (
 		"- `/family poll manage` — get your organizer card again\n" +
 		"- `/family signup` — add a sign-up sheet to one of your events\n" +
 		"- `/family signup manage` — get your organizer card again\n" +
+		"- `/family event` — ask a channel who's coming to one of your events\n" +
+		"- `/family household` — say who is in your household, for head counts\n" +
 		"- `/family mine` — what you signed up for (coming soon)\n" +
 		"- `/family demo` — post a test card with buttons\n" +
 		"- `/family help` — this help"
@@ -31,6 +33,8 @@ var familySubcommands = []struct{ name, description string }{
 	{"upcoming", "Your events for the next 14 days"},
 	{"poll", "Ask when works"},
 	{"signup", "Add a sign-up sheet to your event"},
+	{"event", "Ask who's coming to your event"},
+	{"household", "Who is in your household"},
 	{"mine", "What you signed up for (coming soon)"},
 	{"demo", "Post a test card with buttons"},
 }
@@ -80,6 +84,10 @@ func (p *Plugin) executeFamilyCommand(args *model.CommandArgs, action, option st
 			return p.manageSheets(args.UserId, args.ChannelId), nil
 		}
 		return p.startSheet(args), nil
+	case "event":
+		return p.startEventCard(args), nil
+	case "household":
+		return p.startHousehold(args), nil
 	case "mine":
 		return ephemeral("`/family mine` is coming soon."), nil
 	case "demo":
@@ -148,21 +156,15 @@ func (p *Plugin) startSheet(args *model.CommandArgs) *model.CommandResponse {
 		p.API.LogError("can't open the sign-up form", "error", err.Error())
 		return ephemeral("Sorry, I couldn't open the sign-up form.")
 	}
-	events, err := p.signupDB().OwnedEvents(args.UserId, time.Now())
+	options, err := p.occurrenceChoices(args.UserId, time.Now(), func(eventID, date string) (bool, error) {
+		id, err := p.signupDB().SheetForEvent(eventID, date)
+		return id == "", err
+	})
 	if err != nil {
 		return failed(err)
 	}
-	if len(events) == 0 {
+	if len(options) == 0 {
 		return ephemeral("You have no upcoming event without a sheet. Make one on the web calendar, or with `/family poll`, then try again.")
-	}
-	user, appErr := p.API.GetUser(args.UserId)
-	if appErr != nil {
-		return failed(appErr)
-	}
-	loc := p.GetUserLocation(user)
-	options := make([]*model.PostActionOptions, len(events))
-	for i, event := range events {
-		options[i] = &model.PostActionOptions{Text: event.Start.In(loc).Format("Jan 2") + " — " + event.Title, Value: event.Id}
 	}
 	if err := p.openForm(args.UserId, args.TriggerId, args.ChannelId, formSheet, sheetDialog(formSheet, options)); err != nil {
 		return failed(err)
@@ -195,8 +197,11 @@ func (p *Plugin) manageSheets(userID, channelID string) *model.CommandResponse {
 	}
 	for _, id := range ids {
 		var sheet *Sheet
-		if sheet, err = p.signupDB().Get(id); err != nil {
+		if sheet, err = p.loadSheet(id); err != nil {
 			break
+		}
+		if sheet.Cancelled || sheet.EventStart.Before(time.Now()) {
+			continue
 		}
 		if err = p.postPrivateCard(userID, sheetOrgCardKind, id, p.sheetOrganizerContent(sheet)); err != nil {
 			break
@@ -211,4 +216,84 @@ func (p *Plugin) managed(err error) *model.CommandResponse {
 		return ephemeral("Sorry, that didn't work. Please try again.")
 	}
 	return ephemeral("I've sent it to your direct message with the calendar bot.")
+}
+
+const (
+	choicesPerSeries = 4
+	maxChoices       = 40
+)
+
+// occurrenceChoices lists a person's coming event dates for a form, valued "event|date".
+func (p *Plugin) occurrenceChoices(userID string, now time.Time, keep func(eventID, date string) (bool, error)) ([]*model.PostActionOptions, error) {
+	events, err := p.signupDB().OwnedEvents(userID, now)
+	if err != nil {
+		return nil, err
+	}
+	loc := p.userLocation(userID)
+	type choice struct {
+		start  time.Time
+		option *model.PostActionOptions
+	}
+	choices := []choice{}
+	for _, event := range events {
+		for _, start := range nextOccurrences(event.Start, event.Recurrence, loc, now, choicesPerSeries) {
+			date := ""
+			if event.Recurrence != "" {
+				date = start.Format(dateKey)
+			}
+			ok, err := keep(event.Id, date)
+			if err != nil {
+				return nil, err
+			}
+			if ok {
+				choices = append(choices, choice{start, &model.PostActionOptions{
+					Text: start.Format("Mon, Jan 2") + " — " + event.Title, Value: event.Id + "|" + date,
+				}})
+			}
+		}
+	}
+	sort.SliceStable(choices, func(i, j int) bool { return choices[i].start.Before(choices[j].start) })
+	options := []*model.PostActionOptions{}
+	for _, c := range choices[:min(len(choices), maxChoices)] {
+		options = append(options, c.option)
+	}
+	return options, nil
+}
+
+// startEventCard opens the form for posting one of the person's events.
+func (p *Plugin) startEventCard(args *model.CommandArgs) *model.CommandResponse {
+	if !p.canStartPoll(args.UserId, args.ChannelId) {
+		return ephemeral("You can't post here.")
+	}
+	choices, err := p.occurrenceChoices(args.UserId, time.Now(), func(string, string) (bool, error) { return true, nil })
+	if err == nil && len(choices) == 0 {
+		return ephemeral("You have no upcoming event. Make one on the web calendar, or with `/family poll`.")
+	}
+	if err == nil {
+		err = p.openForm(args.UserId, args.TriggerId, args.ChannelId, formEvent, eventDialog(choices))
+	}
+	return p.formOpened(err)
+}
+
+func (p *Plugin) startHousehold(args *model.CommandArgs) *model.CommandResponse {
+	if !p.canStartPoll(args.UserId, args.ChannelId) {
+		return ephemeral("Run this in a channel you can post in.")
+	}
+	household, err := p.rsvpDB().HouseholdOf(args.UserId)
+	if err == nil {
+		if household == nil {
+			household = &Household{Members: []string{args.UserId}}
+		}
+		err = p.openForm(args.UserId, args.TriggerId, args.ChannelId, formHousehold,
+			householdDialog(household.Name, household.Members))
+	}
+	return p.formOpened(err)
+}
+
+func (p *Plugin) formOpened(err error) *model.CommandResponse {
+	if err != nil {
+		p.API.LogError("can't open a form", "error", err.Error())
+		return ephemeral("Sorry, I couldn't open the form.")
+	}
+	return &model.CommandResponse{}
 }

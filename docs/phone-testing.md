@@ -99,6 +99,39 @@ Still as `bob`, after locking in a poll:
 **Reminder** (optional): make a poll with one date 48 hours and a few minutes from now, lock it in,
 add a sheet and claim something. A few minutes later you get the reminder.
 
+## RSVP and households
+
+As `bob` on the phone, in Town Square:
+
+1. Send `/family household`. Name it, pick yourself and `dana`, and save. Check the people picker
+   works on your phone.
+2. Make a poll with one date and lock it in with **Announce in the channel** on. The card in Town
+   Square asks who is coming.
+3. Tap **Going**. It says `Going: 2` (your household).
+4. Tap **How many?**, enter 2 adults and 3 kids, save. The total is 5.
+5. As `alice` on your computer, tap **Maybe**. It is counted on its own line.
+6. Tap **Can't**, then **Going** again: your numbers are remembered.
+7. Tap **Add to Google Calendar**. Google's form opens with the title and time filled in.
+8. Tap **Download .ics**. The phone's browser opens it and offers to add it to your calendar. This
+   works only if the address in the link is one your phone can reach (A or B above).
+9. Send `/family event` and pick an event you made: a second kind of start for the same card.
+
+## When an event changes
+
+1. On the web calendar, as the owner, rename and move the event you locked in. The sheet, poll,
+   organizer and event cards change within a few seconds.
+2. Delete it. The cards say **Cancelled** and have no buttons.
+
+## Repeating events and partial claims
+
+1. On the web calendar, make a weekly event. In chat, `/family signup` lists its next dates; add a
+   sheet to the first. The card names the date.
+2. On your organizer card, tap **Add sign-up sheet for next occurrence**.
+3. Add a slot needing 3 (or use one). Claim 1, then as someone else claim 3 of it. You are asked
+   **Only 2 left. Take 2?** Choose, then submit again.
+
+A claim made less than 48 hours ahead is reminded at 8 AM on the day.
+
 ## Afterwards
 
 Stop ngrok with Ctrl-C if you used it, then make the server local-only again:

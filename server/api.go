@@ -23,6 +23,7 @@ func (p *Plugin) InitAPI() *mux.Router {
 	r.HandleFunc(actionPath, p.handlePostAction).Methods("POST")
 	r.HandleFunc(dialogPath, p.handleDialog).Methods("POST")
 	r.HandleFunc("/polls", p.CreatePollFromWeb).Methods("POST")
+	r.HandleFunc(icsPath+"/{cardId}", p.ServeEventICS).Methods("GET")
 	r.HandleFunc("/events/{eventId}/signup", p.GetEventSignups).Methods("GET")
 	r.HandleFunc("/events/{eventId}/signup", p.CreateEventSignups).Methods("POST")
 	r.HandleFunc("/signups/{sheetId}/claims", p.CreateClaim).Methods("POST")

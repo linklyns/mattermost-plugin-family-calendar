@@ -78,16 +78,38 @@ Export CSV, and whatever comes next.
 ## Sign-up sheets
 
 - Made from a locked poll's organizer card, `/family signup` or the web event form, all through
-  `createSheet`. Only the event's owner can, and an event has at most one sheet.
+  `createSheet`. Only the event's owner can. An event has one sheet; a repeating event has one per
+  occurrence (`occurrence_date`, `server/occurrence.go`), and its organizer card adds the next one.
 - Rules are in `server/signup.go`, saving and messages in `server/signup_actions.go`, templates in
   `server/signup_templates.go`. Tables: `family_signup_sheets`, `_slots`, `_claims`, `_swaps`.
-- A claim that doesn't fit whole is waitlisted. Freed space goes to the longest-waiting claim
-  that fits.
+- A claim that doesn't fit whole is offered what's left ("Only 2 left. Take 2?") or the waitlist.
+  Freed space goes to the longest-waiting claim that fits.
 - A swap trades the people on two claims (with "for someone else" names); slots and quantities
   stay, and notes are cleared.
 - Each claim is reminded once, `reminder_hours` (48) before the event. Claims made after that
-  point aren't.
+  point are reminded on the morning of the event (8 AM, or an hour before an earlier start).
 - `questions` is stored empty; nothing uses it yet.
+
+## Event cards, RSVP and households
+
+- Posted by a lock-in with "Announce in the channel", or by `/family event` (owner only). One card
+  is about one occurrence (`family_event_cards`). Code: `server/rsvp.go`; counting:
+  `server/headcount.go`.
+- Going / Maybe / Can't / How many? Answers are per party (a household, or a person without one) and
+  per occurrence (`family_rsvps`), which is where head counts come from. For an event that happens
+  once, the tapper's `calendar_members.status` is set too; going or maybe makes them an attendee, so
+  they can read the event.
+- Attendee `status` is `going`, `maybe`, `no` or empty (invited). `no` gets no reminders.
+- `/family household` creates or changes your own household (`family_households`,
+  `_household_members`). A person is in at most one.
+- Cards link to Google Calendar's template URL and to `/ics/{cardID}`, which needs no login and is
+  protected by a signature (`server/calendar_links.go`).
+
+## Keeping cards current
+
+Anything that saves, moves or deletes an event must call `eventChanged` (`server/event_sync.go`),
+and `seriesMoved` first for an update. It redraws sheet, poll, organizer and event cards. Deleted
+events show "Cancelled" with no buttons.
 
 ## Conventions
 
@@ -137,9 +159,9 @@ Phase 1 (2026-12-23) fixed the problems found in upstream during setup. Still op
 
 - Reminders are plain text with no buttons, so nothing can be done from them on mobile.
 - `/family mine` is a stub.
-- A sheet card isn't redrawn when its event is renamed, moved or removed, until someone next
-  signs up or drops. Removing an event leaves its sheet rows behind.
-- Sheets on repeating events only know the first date.
+- Moving a repeating event keeps sheets and answers by their place in the series (third stays
+  third). A date that no longer exists and has no counterpart shows "Cancelled".
+- A household rename or member change shows on a card at its next answer.
 - `/family demo` is a test command; remove it once a real card exists.
 - The webapp is built on `mattermost-redux` 5.33, which is no longer maintained. It brings in
   dependencies with known vulnerabilities (`npm audit --omit=dev`: 2 critical, 1 high, 5 moderate)
@@ -151,5 +173,5 @@ Phase 1 (2026-12-23) fixed the problems found in upstream during setup. Still op
 - The webapp has almost no tests (only the manifest), so check UI changes by hand.
 - `build/` still uses the starter template's module path.
 
-Test accounts on the local server (`alice`, `bob`, `carol`) and their password are noted in
+Test accounts on the local server (`alice`, `bob`, `carol`, `dana`) and their password are noted in
 `dev-accounts.local`, which is not committed.

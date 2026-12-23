@@ -640,6 +640,10 @@ func (b *CalDAVBackend) handlePut(w http.ResponseWriter, r *http.Request) {
 		}
 
 		err = b.updateEvent(event)
+		if err == nil {
+			b.plugin.seriesMoved(existingEvent, event)
+			b.plugin.eventChanged(event.Id, nil)
+		}
 		b.plugin.API.LogInfo("CalDAV PUT update", "eventID", eventID, "title", event.Title, "error", fmt.Sprintf("%v", err))
 	} else {
 		event.Id = eventID
@@ -702,6 +706,7 @@ func (b *CalDAVBackend) handleDelete(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Failed to delete event", http.StatusInternalServerError)
 		return
 	}
+	b.plugin.eventChanged(eventID, event)
 
 	w.WriteHeader(http.StatusNoContent)
 }

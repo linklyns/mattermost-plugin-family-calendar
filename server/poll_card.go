@@ -54,6 +54,9 @@ func (p *Plugin) pollContent(poll *Poll) CardContent {
 	cache := map[string]string{}
 	locked := poll.Status == pollLocked
 	closed := !locked && poll.votingClosed(time.Now())
+	if poll.Event != nil && poll.Event.Cancelled {
+		return cancelledPoll(poll)
+	}
 
 	lines := []string{}
 	if poll.Description != "" {
@@ -64,8 +67,8 @@ func (p *Plugin) pollContent(poll *Poll) CardContent {
 	}
 	switch {
 	case locked:
-		if o := poll.option(poll.LockedOption); o != nil {
-			lines = append(lines, ":lock: **Locked in: "+o.label(loc)+"**")
+		if label := poll.lockedLabel(); label != "" {
+			lines = append(lines, ":lock: **Locked in: "+label+"**")
 		}
 	case closed:
 		lines = append(lines, "**Voting closed**")
@@ -77,7 +80,7 @@ func (p *Plugin) pollContent(poll *Poll) CardContent {
 	}
 
 	content := CardContent{
-		Title: "When works for you? " + safeText(poll.Title),
+		Title: "When works for you? " + safeText(poll.title()),
 		Text:  strings.Join(lines, "\n"),
 		Color: colorPoll,
 	}
@@ -222,7 +225,7 @@ func (p *Plugin) lockPoll(userID, pollID, optionID string, announce bool) (map[s
 	// The event exists now, so failing to post about it must not look like a failure.
 	p.redrawPoll(poll)
 	if announce {
-		if _, err := p.CreateCard(poll.ChannelID, announcementCardKind, poll.ID, p.announcement(poll, option)); err != nil {
+		if err := p.postEventCard(userID, poll.ChannelID, event, ""); err != nil {
 			p.API.LogError("can't announce a locked poll", "error", err.Error())
 		}
 	}
@@ -271,15 +274,45 @@ func (p *Plugin) pollEvent(poll *Poll, option *PollOption) (*Event, error) {
 	return event, nil
 }
 
-func (p *Plugin) announcement(poll *Poll, option *PollOption) CardContent {
-	text := fmt.Sprintf("**%s**\nIt's on the calendar.", option.label(poll.location()))
-	if coming := append(option.voters(answerYes), option.voters(answerIfNeeded)...); len(coming) > 0 {
-		text += "\nComing: " + p.names(map[string]string{}, coming)
+// title follows the event once there is one.
+func (poll *Poll) title() string {
+	if poll.Event != nil {
+		return poll.Event.Title
 	}
-	if option.Date == "" {
-		text += "\n_" + timesIn(poll.location()) + "_"
+	return poll.Title
+}
+
+// lockedLabel is when the event is: as it stands now if known, else as locked in.
+func (poll *Poll) lockedLabel() string {
+	o := poll.option(poll.LockedOption)
+	if poll.Event == nil {
+		if o == nil {
+			return ""
+		}
+		return o.label(poll.location())
 	}
-	return CardContent{Title: ":tada: " + safeText(poll.Title) + " is set", Text: text, Color: colorBest}
+	loc := poll.location()
+	start, end := poll.Event.Start.In(loc), poll.Event.End.In(loc)
+	if allDay(start, end) {
+		return start.Format("Mon, Jan 2")
+	}
+	return (&PollOption{Start: start.UnixMilli(), End: end.UnixMilli()}).label(loc)
+}
+
+func cancelledPoll(poll *Poll) CardContent {
+	return CardContent{Title: "Cancelled: " + safeText(poll.title()), Text: "**Cancelled**", Color: colorPlain}
+}
+
+// oldAnnouncement redraws an announcement posted before event cards existed.
+func (p *Plugin) oldAnnouncement(poll *Poll) CardContent {
+	if poll.Event != nil && poll.Event.Cancelled {
+		return cancelledPoll(poll)
+	}
+	return CardContent{
+		Title: ":tada: " + safeText(poll.title()) + " is set",
+		Text:  "**" + poll.lockedLabel() + "**\nIt's on the calendar.\n_" + timesIn(poll.location()) + "_",
+		Color: colorBest,
+	}
 }
 
 type announcementCard struct{ p *Plugin }

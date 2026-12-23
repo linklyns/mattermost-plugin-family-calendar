@@ -70,6 +70,16 @@ func (m memoryPolls) MarkClosedShown(id string) (bool, error) {
 	return mine, nil
 }
 
+func (m memoryPolls) ByEvent(eventID string) ([]string, error) {
+	ids := []string{}
+	for id, p := range m {
+		if p.EventID == eventID {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
 func (m memoryPolls) OpenByCreator(userID, channelID string) ([]string, error) {
 	ids := []string{}
 	for id, p := range m {
@@ -195,6 +205,7 @@ func newPollEnv(t *testing.T, userID string) *pollEnv {
 	// People are shown by username, which here is their id.
 	env.api.ExpectedCalls = slices.DeleteFunc(env.api.ExpectedCalls, func(c *mock.Call) bool { return c.Method == "GetUser" })
 	env.p.polls = env.polls
+	env.p.rsvps = newMemoryRSVPs()
 	for _, id := range []string{"alice", "bob", "carol", "mallory", "zed"} {
 		env.api.On("GetUser", id).Return(&model.User{
 			Id: id, Username: id, Timezone: map[string]string{"useAutomaticTimezone": "false", "manualTimezone": "UTC"},
@@ -371,6 +382,12 @@ func TestLockInCreatesTheEventAndAnnouncesIt(t *testing.T) {
 		time.Date(2027, 1, 10, 20, 0, 0, 0, time.UTC).UnixMilli()
 	chosen.Votes = map[string]string{"alice": answerYes, "bob": answerIfNeeded, "carol": answerNo}
 
+	// What the announcement reads back once the event is saved.
+	env.p.signups = &memorySignups{anyEvent: &Event{
+		Id: "event1", Owner: "alice", Title: "Dinner",
+		Start: time.UnixMilli(chosen.Start), End: time.UnixMilli(chosen.End),
+	}}
+	env.api.On("GetConfig").Return(&model.Config{})
 	env.api.On("GetChannel", "chan1").Return(&model.Channel{Id: "chan1", TeamId: "team1", Type: model.ChannelTypeOpen}, nil)
 	env.db.ExpectQuery("SELECT ChannelId FROM ChannelMembers").
 		WillReturnRows(sqlmock.NewRows([]string{"channelid"}).AddRow("chan1"))
@@ -399,8 +416,9 @@ func TestLockInCreatesTheEventAndAnnouncesIt(t *testing.T) {
 	}
 	require.Len(t, env.posts, 1)
 	announcement := env.posts[0].Attachments()[0]
-	assert.Contains(t, announcement.Title, "Dinner is set")
-	assert.Empty(t, announcement.Actions, "adding a sheet is on the organizer card")
+	assert.Contains(t, announcement.Title, "Dinner")
+	require.Len(t, announcement.Actions, 4, "it asks who is coming")
+	assert.Contains(t, announcement.Text, "**Going: 0**")
 	organizer := env.p.pollOrganizerContent(env.poll)
 	require.Len(t, organizer.Buttons, 1)
 	assert.Equal(t, "Add sign-up sheet", organizer.Buttons[0].Label)

@@ -27,9 +27,14 @@ type Sheet struct {
 	CreatedAt     int64
 	Slots         []*Slot
 
-	// From the event. EventStart is zero if the event has been removed.
-	EventTitle string
-	EventStart time.Time
+	Occurrence string // the date, for a repeating event
+
+	// From the event. EventStart is this occurrence's, and zero if it is cancelled.
+	EventTitle  string
+	EventStart  time.Time
+	SeriesStart time.Time
+	Recurrence  string
+	Cancelled   bool
 }
 
 type Slot struct {
@@ -50,6 +55,7 @@ type Claim struct {
 	Qty        int
 	Waitlisted bool
 	Reminded   bool
+	Late       bool // made once reminders had started: reminded on the morning instead
 	Created    int64
 }
 
@@ -232,8 +238,28 @@ func (s *Sheet) remindFrom() time.Time {
 	return s.EventStart.Add(-time.Duration(s.ReminderHours) * time.Hour)
 }
 
-// tooLateToRemind is true for claims made once reminders have started. Whoever made
-// one has only just seen what they signed up for.
-func (s *Sheet) tooLateToRemind(now time.Time) bool {
-	return !s.EventStart.IsZero() && !now.Before(s.remindFrom())
+// morning is when late claims are reminded: 8 AM on the day, or an hour before an
+// event that starts earlier than that.
+func (s *Sheet) morning(loc *time.Location) time.Time {
+	start := s.EventStart.In(loc)
+	morning := time.Date(start.Year(), start.Month(), start.Day(), 8, 0, 0, 0, loc)
+	if !morning.Before(start) {
+		return start.Add(-time.Hour)
+	}
+	return morning
+}
+
+// reminderDue is when to remind about a claim.
+func (s *Sheet) reminderDue(claim *Claim, loc *time.Location) time.Time {
+	if claim.Late {
+		return s.morning(loc)
+	}
+	return s.remindFrom()
+}
+
+// timeReminder sets up the reminder for a claim that has just become someone's. One
+// made after the morning of the event gets none: they have only just seen it.
+func (s *Sheet) timeReminder(claim *Claim, now time.Time, loc *time.Location) {
+	claim.Late = !s.EventStart.IsZero() && !now.Before(s.remindFrom())
+	claim.Reminded = claim.Late && !now.Before(s.morning(loc))
 }

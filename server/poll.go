@@ -34,8 +34,10 @@ type Poll struct {
 	Reminded     bool
 	ClosedShown  bool   // the cards already say voting has closed
 	EventID      string // once locked in
-	CreatedAt    int64
-	Options      []*PollOption
+	// Event is set when the cards are redrawn because the event changed.
+	Event     *eventState
+	CreatedAt int64
+	Options   []*PollOption
 }
 
 type PollOption struct {
