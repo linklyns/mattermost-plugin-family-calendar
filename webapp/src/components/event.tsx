@@ -829,7 +829,12 @@ const EventModalComponent = () => {
                                 </div>
 
                             </div>
-                            {selectedEvent?.event?.id && <SignupPanel eventId={selectedEvent.event.id as string}/>}
+                            {selectedEvent?.event?.id && (
+                                <SignupPanel
+                                    eventId={selectedEvent.event.id as string}
+                                    at={selectedEvent.event.start?.toISOString()}
+                                />
+                            )}
                             <Toaster toasterId={toasterId}/>
                         </DialogContent>
                         <RemoveEventButton/>

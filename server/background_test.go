@@ -241,7 +241,7 @@ func TestProcessEventWithChannel(t *testing.T) {
 			"ce.team",
 		).
 		From("calendar_events ce").
-		LeftJoin("calendar_members cm ON ce.id = cm.event").
+		LeftJoin("calendar_members cm ON ce.id = cm.event AND cm.status <> 'no'").
 		Where(sq.And{
 			sq.Or{
 				sq.Eq{"ce.dt_start": sqlQueryTime},
@@ -429,7 +429,7 @@ func TestProcessEventWithChannelRecurrent(t *testing.T) {
 			"ce.team",
 		).
 		From("calendar_events ce").
-		LeftJoin("calendar_members cm ON ce.id = cm.event").
+		LeftJoin("calendar_members cm ON ce.id = cm.event AND cm.status <> 'no'").
 		Where(sq.And{
 			sq.Or{
 				sq.Eq{"ce.dt_start": sqlQueryTime},
@@ -616,7 +616,7 @@ func TestProcessCornerEventWithChannelRecurrent(t *testing.T) {
 			"ce.team",
 		).
 		From("calendar_events ce").
-		LeftJoin("calendar_members cm ON ce.id = cm.event").
+		LeftJoin("calendar_members cm ON ce.id = cm.event AND cm.status <> 'no'").
 		Where(sq.And{
 			sq.Or{
 				sq.Eq{"ce.dt_start": sqlQueryTime},
@@ -786,7 +786,7 @@ func TestProcessEventWithoutChannel(t *testing.T) {
 			"ce.team",
 		).
 		From("calendar_events ce").
-		LeftJoin("calendar_members cm ON ce.id = cm.event").
+		LeftJoin("calendar_members cm ON ce.id = cm.event AND cm.status <> 'no'").
 		Where(sq.And{
 			sq.Or{
 				sq.Eq{"ce.dt_start": sqlQueryTime},
@@ -968,7 +968,7 @@ func TestProcessEventWithChannelRecurrentNotDay(t *testing.T) {
 			"ce.team",
 		).
 		From("calendar_events ce").
-		LeftJoin("calendar_members cm ON ce.id = cm.event").
+		LeftJoin("calendar_members cm ON ce.id = cm.event AND cm.status <> 'no'").
 		Where(sq.And{
 			sq.Or{
 				sq.Eq{"ce.dt_start": sqlQueryTime},

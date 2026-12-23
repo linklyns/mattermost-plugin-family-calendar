@@ -29,18 +29,19 @@ func (p *Plugin) sendSignupReminders(now time.Time) {
 }
 
 func (p *Plugin) remindSheet(sheetID string, now time.Time) error {
-	sheet, err := p.signupDB().Get(sheetID)
+	sheet, err := p.loadSheet(sheetID)
 	if err != nil {
 		return err
 	}
-	if sheet.EventStart.IsZero() || now.Before(sheet.remindFrom()) || !now.Before(sheet.EventStart) {
+	if sheet.Cancelled || !now.Before(sheet.EventStart) {
 		return nil
 	}
+	loc := p.userLocation(sheet.CreatedBy)
 	users := []string{}
 	bringing := map[string][]string{}
 	for _, slot := range sheet.Slots {
 		for _, claim := range slot.Claims {
-			if claim.Waitlisted || claim.Reminded {
+			if claim.Waitlisted || claim.Reminded || now.Before(sheet.reminderDue(claim, loc)) {
 				continue
 			}
 			// Marked first, so a failure can't send the same reminder over and over.

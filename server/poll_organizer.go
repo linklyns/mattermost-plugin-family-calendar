@@ -68,12 +68,15 @@ func (p *Plugin) redrawPoll(poll *Poll) {
 func (p *Plugin) pollOrganizerContent(poll *Poll) CardContent {
 	loc := poll.location()
 	cache := map[string]string{}
+	if poll.Event != nil && poll.Event.Cancelled {
+		return cancelledPoll(poll)
+	}
 
 	lines := []string{"Only you can see this.", timesIn(loc)}
 	switch {
 	case poll.Status == pollLocked:
-		if o := poll.option(poll.LockedOption); o != nil {
-			lines = append(lines, ":lock: Locked in: **"+o.label(loc)+"**")
+		if label := poll.lockedLabel(); label != "" {
+			lines = append(lines, ":lock: Locked in: **"+label+"**")
 		}
 	case poll.votingClosed(time.Now()):
 		lines = append(lines, "**Voting closed.** Pick a date to lock in.")
@@ -103,7 +106,7 @@ func (p *Plugin) pollOrganizerContent(poll *Poll) CardContent {
 	}
 	lines = append(lines, strings.Join(counts, "\n"))
 
-	content := CardContent{Title: "Your poll: " + safeText(poll.Title), Text: strings.Join(lines, "\n"), Color: colorPoll}
+	content := CardContent{Title: "Your poll: " + safeText(poll.title()), Text: strings.Join(lines, "\n"), Color: colorPoll}
 	if poll.Status == pollLocked {
 		content.Buttons = []CardButton{{ID: actionNewSheet, Label: "Add sign-up sheet", Style: "primary"}}
 		return content

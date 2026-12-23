@@ -66,7 +66,7 @@ func (p *Plugin) writeProblem(w http.ResponseWriter, err error) {
 	_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
 }
 
-func (p *Plugin) eventSignups(userID, eventID string) (*eventSignupView, error) {
+func (p *Plugin) eventSignups(userID, eventID string, at time.Time) (*eventSignupView, error) {
 	event, err := p.signupDB().Event(eventID)
 	if err != nil {
 		return nil, err
@@ -78,7 +78,8 @@ func (p *Plugin) eventSignups(userID, eventID string) (*eventSignupView, error) 
 	for _, t := range sheetTemplates {
 		view.Templates = append(view.Templates, templateView{t.ID, t.Name})
 	}
-	id, err := p.signupDB().SheetForEvent(eventID)
+	date := p.dateOf(event, at)
+	id, err := p.signupDB().SheetForEvent(eventID, date)
 	if err != nil {
 		return nil, err
 	}
@@ -86,7 +87,7 @@ func (p *Plugin) eventSignups(userID, eventID string) (*eventSignupView, error) 
 		view.CanCreate = event.Owner == userID
 		return view, nil
 	}
-	sheet, err := p.signupDB().Get(id)
+	sheet, err := p.loadSheet(id)
 	if err != nil {
 		return nil, err
 	}
@@ -116,12 +117,18 @@ func (p *Plugin) GetEventSignups(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	view, err := p.eventSignups(session.UserId, mux.Vars(r)["eventId"])
+	view, err := p.eventSignups(session.UserId, mux.Vars(r)["eventId"], parseInstant(r.URL.Query().Get("at")))
 	if err != nil {
 		p.writeProblem(w, err)
 		return
 	}
 	apiResponse(w, view)
+}
+
+// parseInstant reads the start the web calendar shows; zero if there is none.
+func parseInstant(s string) time.Time {
+	t, _ := time.Parse(time.RFC3339, s)
+	return t
 }
 
 // signupRequest reads a logged-in user's JSON request.
@@ -144,12 +151,17 @@ func (p *Plugin) CreateEventSignups(w http.ResponseWriter, r *http.Request) {
 		ChannelID string `json:"channel_id"`
 		Template  string `json:"template"`
 		Slots     string `json:"slots"`
+		At        string `json:"at"`
 	}
 	userID, ok := p.signupRequest(w, r, &input)
 	if !ok {
 		return
 	}
-	sheet, err := p.createSheet(userID, input.ChannelID, mux.Vars(r)["eventId"], input.Template, input.Slots)
+	eventID, date := mux.Vars(r)["eventId"], ""
+	if event, err := p.signupDB().Event(eventID); err == nil {
+		date = p.dateOf(event, parseInstant(input.At))
+	}
+	sheet, err := p.createSheet(userID, input.ChannelID, eventID, date, input.Template, input.Slots)
 	if err != nil {
 		p.writeProblem(w, err)
 		return
@@ -163,14 +175,22 @@ func (p *Plugin) CreateClaim(w http.ResponseWriter, r *http.Request) {
 		Qty      int    `json:"qty"`
 		Note     string `json:"note"`
 		OnBehalf string `json:"for"`
+		IfShort  string `json:"if_short"`
 	}
 	userID, ok := p.signupRequest(w, r, &input)
 	if !ok {
 		return
 	}
 	claim, err := p.claimSlot(userID, mux.Vars(r)["sheetId"], claimInput{
-		SlotID: input.SlotID, Qty: input.Qty, Note: input.Note, OnBehalf: input.OnBehalf,
+		SlotID: input.SlotID, Qty: input.Qty, Note: input.Note, OnBehalf: input.OnBehalf, IfShort: input.IfShort,
 	}, time.Now())
+	var short *shortError
+	if errors.As(err, &short) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(map[string]interface{}{"message": short.Error(), "open": short.open})
+		return
+	}
 	if err != nil {
 		p.writeProblem(w, err)
 		return

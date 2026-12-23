@@ -71,6 +71,9 @@ export declare type EventSignups = {
 }
 
 export declare type NewSheet = {
+
+    // The clicked occurrence of a repeating event.
+    at?: string
     channel_id: string
     template: string
     slots: string
@@ -81,6 +84,9 @@ export declare type NewClaim = {
     qty: number
     note: string
     for: string
+
+    // What to do when only part of the claim fits.
+    if_short?: 'take' | 'wait'
 }
 
 export declare type NewPoll = {
@@ -293,15 +299,16 @@ export class ApiClient implements ApiClientInterface {
         return response.json();
     }
 
-    static async getEventSignups(eventId: string): Promise<ApiResponse<EventSignups>> {
-        return signupRequest(`/events/${eventId}/signup`, 'GET');
+    static async getEventSignups(eventId: string, at?: string): Promise<ApiResponse<EventSignups>> {
+        const query = at ? '?' + new URLSearchParams({at}) : '';
+        return signupRequest(`/events/${eventId}/signup${query}`, 'GET');
     }
 
     static async createSheet(eventId: string, sheet: NewSheet): Promise<ApiResponse<{id: string}>> {
         return signupRequest(`/events/${eventId}/signup`, 'POST', sheet);
     }
 
-    static async createClaim(sheetId: string, claim: NewClaim): Promise<ApiResponse<{waitlisted: boolean}>> {
+    static async createClaim(sheetId: string, claim: NewClaim): Promise<ApiResponse<{waitlisted: boolean}> & {message?: string, open?: number}> {
         return signupRequest(`/signups/${sheetId}/claims`, 'POST', claim);
     }
 

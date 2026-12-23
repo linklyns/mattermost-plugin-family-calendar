@@ -23,6 +23,7 @@ const (
 	actionSwap    = "swap"
 	actionMessage = "message"
 	actionExport  = "export"
+	actionNext    = "nextsheet"
 	actionAccept  = "accept"
 	actionDecline = "decline"
 
@@ -37,6 +38,7 @@ const (
 	fieldDo       = "do"
 	fieldTheirs   = "theirs"
 	fieldMessage  = "message"
+	fieldIfShort  = "ifshort"
 
 	doChange = "change"
 	doDrop   = "drop"
@@ -54,8 +56,8 @@ func (p *Plugin) sheetLocation(sheet *Sheet) *time.Location {
 }
 
 func (p *Plugin) sheetWhen(sheet *Sheet) string {
-	if sheet.EventStart.IsZero() {
-		return "This event has been removed."
+	if sheet.Cancelled {
+		return "**Cancelled**"
 	}
 	loc := p.sheetLocation(sheet)
 	start := sheet.EventStart.In(loc)
@@ -133,15 +135,23 @@ func filled(sheet *Sheet) (taken, needed int) {
 	return taken, needed
 }
 
+// sheetTitle names the date, which tells apart the sheets of a repeating event.
+func (p *Plugin) sheetTitle(sheet *Sheet) string {
+	if sheet.Cancelled {
+		return "Cancelled: " + safeText(sheet.EventTitle)
+	}
+	return "Sign up: " + safeText(sheet.EventTitle) + " — " + sheet.EventStart.In(p.sheetLocation(sheet)).Format("Mon, Jan 2")
+}
+
 func (p *Plugin) sheetContent(sheet *Sheet) CardContent {
 	taken, needed := filled(sheet)
 	content := CardContent{
-		Title:    ":memo: Sign up: " + safeText(sheet.EventTitle),
+		Title:    ":memo: " + p.sheetTitle(sheet),
 		Text:     fmt.Sprintf("%s\n%d of %d spots filled", p.sheetWhen(sheet), taken, needed),
 		Color:    colorSheet,
 		Sections: p.sheetBody(sheet, map[string]string{}),
 	}
-	if !sheet.EventStart.IsZero() {
+	if !sheet.Cancelled {
 		content.Buttons = []CardButton{
 			{ID: actionClaim, Label: "Claim", Style: "primary"},
 			{ID: actionMine, Label: "My claims"},
@@ -163,15 +173,23 @@ func (p *Plugin) sheetOrganizerContent(sheet *Sheet) CardContent {
 	if len(open) > 0 {
 		lines = append(lines, "Still open: "+strings.Join(open, ", "))
 	}
-	return CardContent{
+	content := CardContent{
 		Title: "Your sign-up sheet: " + safeText(sheet.EventTitle),
 		Text:  strings.Join(lines, "\n"),
 		Color: colorSheet,
-		Buttons: []CardButton{
-			{ID: actionMessage, Label: "Message everyone", Style: "primary"},
-			{ID: actionExport, Label: "Export CSV"},
-		},
 	}
+	if sheet.Cancelled {
+		content.Title, content.Text = "Cancelled: "+safeText(sheet.EventTitle), "**Cancelled**"
+		return content
+	}
+	content.Buttons = []CardButton{
+		{ID: actionMessage, Label: "Message everyone", Style: "primary"},
+		{ID: actionExport, Label: "Export CSV"},
+	}
+	if sheet.Recurrence != "" {
+		content.Buttons = append(content.Buttons, CardButton{ID: actionNext, Label: "Add sign-up sheet for next occurrence"})
+	}
+	return content
 }
 
 // swapContent is the request on the other person's card. outcome is set once answered.
@@ -262,7 +280,8 @@ func (p *Plugin) submitSheet(userID, channelID, eventID string, submission map[s
 	if eventID == "" {
 		return map[string]string{fieldEvent: "Pick an event."}, nil
 	}
-	_, err := p.createSheet(userID, channelID, eventID, dialogText(submission, fieldTemplate), dialogText(submission, fieldSlots))
+	eventID, date, _ := strings.Cut(eventID, "|")
+	_, err := p.createSheet(userID, channelID, eventID, date, dialogText(submission, fieldTemplate), dialogText(submission, fieldSlots))
 	return refused(err)
 }
 
@@ -315,6 +334,13 @@ func (c *sheetCard) HandleAction(userID string, card *Card, action, triggerID st
 				textElement(fieldQty, "How many", "1", "1", ""),
 				textElement(fieldNote, "Note", "", "Grandma's rolls", ""),
 				textElement(fieldFor, "For someone else", "", "Their name", "Leave empty if it's you."),
+				{
+					Name: fieldIfShort, DisplayName: "If there isn't enough left", Type: "select", Optional: true,
+					HelpText: "Only needed if you ask for more than is open.",
+					Options: []*model.PostActionOptions{
+						{Text: "Take what's left", Value: shortTake}, {Text: "Join the waitlist", Value: shortWait},
+					},
+				},
 			},
 		})
 
@@ -393,8 +419,12 @@ func (c *sheetCard) HandleDialog(userID string, card *Card, callbackID string, s
 			return badQty, nil
 		}
 		claim, err := p.claimSlot(userID, card.RefID, claimInput{
-			SlotID: text(fieldSlot), Qty: qty, Note: text(fieldNote), OnBehalf: text(fieldFor),
+			SlotID: text(fieldSlot), Qty: qty, Note: text(fieldNote), OnBehalf: text(fieldFor), IfShort: text(fieldIfShort),
 		}, now)
+		var short *shortError
+		if errors.As(err, &short) {
+			return map[string]string{fieldIfShort: short.Error() + " Choose here, then submit again."}, nil
+		}
 		if err != nil {
 			return refused(err)
 		}
@@ -427,7 +457,7 @@ func (c *sheetCard) HandleDialog(userID string, card *Card, callbackID string, s
 type sheetOrganizerCard struct{ p *Plugin }
 
 func (c *sheetOrganizerCard) sheet(userID, sheetID string) (*Sheet, error) {
-	sheet, err := c.p.signupDB().Get(sheetID)
+	sheet, err := c.p.loadSheet(sheetID)
 	if err != nil {
 		return nil, err
 	}
@@ -442,7 +472,16 @@ func (c *sheetOrganizerCard) HandleAction(userID string, card *Card, action, tri
 	if err != nil {
 		return refusedReply(err)
 	}
+	if sheet.Cancelled {
+		return "This event has been cancelled.", nil
+	}
 	switch action {
+	case actionNext:
+		next, err := c.p.nextSheet(userID, sheet)
+		if err != nil {
+			return refusedReply(err)
+		}
+		return "Posted the sheet for " + next.EventStart.Format("Mon, Jan 2") + ".", nil
 	case actionMessage:
 		return "", c.p.openDialog(userID, triggerID, card, model.Dialog{
 			CallbackId: actionMessage, Title: "Message everyone", SubmitLabel: "Send",

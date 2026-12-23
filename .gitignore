@@ -35,3 +35,6 @@ node_modules/*
 # local dev test accounts
 dev-accounts.local
 .env
+
+# go build output
+/server/server

@@ -17,9 +17,10 @@ import (
 // memorySignups stands in for the database. Get hands back the stored sheet itself, so
 // what the rules change is what is stored; the writes add and remove claims.
 type memorySignups struct {
-	sheets map[string]*Sheet
-	events map[string]*Event
-	swaps  map[string]*Swap
+	anyEvent *Event // returned for ids that aren't listed
+	sheets   map[string]*Sheet
+	events   map[string]*Event
+	swaps    map[string]*Swap
 }
 
 func (m *memorySignups) CreateSheet(sheet *Sheet) error { m.sheets[sheet.ID] = sheet; return nil }
@@ -31,9 +32,24 @@ func (m *memorySignups) Get(id string) (*Sheet, error) {
 	return nil, sql.ErrNoRows
 }
 
-func (m *memorySignups) SheetForEvent(eventID string) (string, error) {
+func (m *memorySignups) MoveSheet(sheetID, occurrence string) error {
+	m.sheets[sheetID].Occurrence = occurrence
+	return nil
+}
+
+func (m *memorySignups) SheetsForEvent(eventID string) ([]string, error) {
+	ids := []string{}
 	for id, s := range m.sheets {
 		if s.EventID == eventID {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
+}
+
+func (m *memorySignups) SheetForEvent(eventID, occurrence string) (string, error) {
+	for id, s := range m.sheets {
+		if s.EventID == eventID && s.Occurrence == occurrence {
 			return id, nil
 		}
 	}
@@ -53,6 +69,9 @@ func (m *memorySignups) SheetsByCreator(userID, channelID string) ([]string, err
 func (m *memorySignups) Event(id string) (*Event, error) {
 	if e, ok := m.events[id]; ok {
 		return e, nil
+	}
+	if m.anyEvent != nil {
+		return m.anyEvent, nil
 	}
 	return nil, EventNotFound
 }
@@ -132,14 +151,21 @@ func newSignupEnv(t *testing.T) *signupEnv {
 	env.api.On("HasPermissionToChannel", mock.Anything, "chan1", mock.Anything).Return(true).Maybe()
 	// The sheet's cards aren't posted here, so redraws find nothing to do.
 	for range 20 {
-		env.db.ExpectQuery("FROM family_cards").WillReturnRows(sqlmock.NewRows([]string{"id"}))
+		env.noCard()
 	}
 	return env
 }
 
+// expectCards allows for that many cards to be recorded.
+func (e *signupEnv) expectCards(n int) {
+	for range n {
+		e.db.ExpectExec("INSERT INTO family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
+	}
+}
+
 func (e *signupEnv) claim(t *testing.T, user, slot string, qty int, at time.Time) *Claim {
 	t.Helper()
-	claim, err := e.p.claimSlot(user, e.sheet.ID, claimInput{SlotID: slot, Qty: qty, Note: user + "'s"}, at)
+	claim, err := e.p.claimSlot(user, e.sheet.ID, claimInput{SlotID: slot, Qty: qty, Note: user + "'s", IfShort: shortWait}, at)
 	require.NoError(t, err)
 	return claim
 }
@@ -347,18 +373,18 @@ func TestOrganizerActions(t *testing.T) {
 
 func TestCreatingASheet(t *testing.T) {
 	env := newSignupEnv(t)
-	_, err := env.p.createSheet("alice", "chan1", "event1", "sunday", "")
+	_, err := env.p.createSheet("alice", "chan1", "event1", "", "sunday", "")
 	assert.ErrorContains(t, err, "already has")
 
 	env.signups.events["event2"] = &Event{Id: "event2", Owner: "alice", Title: "Camp", Start: eventStart}
-	_, err = env.p.createSheet("bob", "chan1", "event2", "camp", "")
+	_, err = env.p.createSheet("bob", "chan1", "event2", "", "camp", "")
 	assert.ErrorContains(t, err, "Only the person who made the event")
-	_, err = env.p.createSheet("alice", "chan1", "event2", templateNone, "  ")
+	_, err = env.p.createSheet("alice", "chan1", "event2", "", templateNone, "  ")
 	assert.ErrorContains(t, err, "at least one slot")
 
 	env.db.ExpectExec("INSERT INTO family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
 	env.db.ExpectExec("INSERT INTO family_cards").WillReturnResult(sqlmock.NewResult(0, 1))
-	sheet, err := env.p.createSheet("alice", "chan1", "event2", "camp", "Jobs: Bring chairs x4")
+	sheet, err := env.p.createSheet("alice", "chan1", "event2", "", "camp", "Jobs: Bring chairs x4")
 	require.NoError(t, err)
 	last := sheet.Slots[len(sheet.Slots)-1]
 	assert.Equal(t, "Bring chairs", last.Label)

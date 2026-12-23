@@ -22,6 +22,8 @@ type pollStore interface {
 	DueClosures(now int64) ([]string, error)
 	// MarkClosedShown says whether this call was the one that marked it.
 	MarkClosedShown(id string) (bool, error)
+	// ByEvent lists the polls that were locked into an event.
+	ByEvent(eventID string) ([]string, error)
 	// OpenByCreator lists someone's unlocked polls in a channel.
 	OpenByCreator(userID, channelID string) ([]string, error)
 	// DueReminders lists open, unreminded polls whose deadline is in (now, until].
@@ -268,4 +270,14 @@ func (s *sqlPollStore) DueReminders(now, until int64) ([]string, error) {
 func (s *sqlPollStore) MarkReminded(id string) (bool, error) {
 	return s.exec(s.builder().Update("family_polls").Set("reminded", true).
 		Where(sq.And{sq.Eq{"id": id}, sq.Eq{"reminded": false}}))
+}
+
+func (s *sqlPollStore) ByEvent(eventID string) ([]string, error) {
+	query, args, err := s.builder().Select("id").From("family_polls").Where(sq.Eq{"event_id": eventID}).ToSql()
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	err = s.p.DB.Select(&ids, query, args...)
+	return ids, err
 }

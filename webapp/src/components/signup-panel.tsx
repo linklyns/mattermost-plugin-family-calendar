@@ -13,7 +13,8 @@ import {ApiClient, EventSignups} from '../client';
 const emptyClaim = {slot: '', qty: '1', note: '', onBehalf: ''};
 
 // SignupPanel shows an event's sign-up sheet. Swapping and messaging happen in chat.
-const SignupPanel = ({eventId}: {eventId: string}) => {
+// at is the start of the clicked occurrence, so a repeating event shows that date's sheet.
+const SignupPanel = ({eventId, at}: {eventId: string, at?: string}) => {
     const currentTeamId = useSelector(getCurrentTeamId);
     const [signups, setSignups] = useState<EventSignups | null>(null);
     const [channels, setChannels] = useState<Channel[]>([]);
@@ -22,14 +23,18 @@ const SignupPanel = ({eventId}: {eventId: string}) => {
     const [message, setMessage] = useState('');
     const [isSaving, setIsSaving] = useState(false);
 
+    // How many are left, when the last claim didn't fit whole.
+    const [left, setLeft] = useState(0);
+
     const load = useCallback(async () => {
-        const result = await ApiClient.getEventSignups(eventId);
+        const result = await ApiClient.getEventSignups(eventId, at);
         setSignups(result.data || null);
-    }, [eventId]);
+    }, [eventId, at]);
 
     useEffect(() => {
         setMessage('');
         setClaim(emptyClaim);
+        setLeft(0);
         load();
     }, [load]);
 
@@ -108,6 +113,7 @@ const SignupPanel = ({eventId}: {eventId: string}) => {
                 <Button
                     disabled={isSaving || !sheetForm.channel}
                     onClick={() => act(ApiClient.createSheet(eventId, {
+                        at,
                         channel_id: sheetForm.channel,
                         template: sheetForm.template,
                         slots: sheetForm.slots,
@@ -117,16 +123,27 @@ const SignupPanel = ({eventId}: {eventId: string}) => {
         );
     }
 
-    const save = async () => {
-        const added = await act(ApiClient.createClaim(sheet.id, {
+    const change = (next: typeof emptyClaim) => {
+        setClaim(next);
+        setLeft(0);
+    };
+
+    const save = async (ifShort?: 'take' | 'wait') => {
+        setIsSaving(true);
+        const result = await ApiClient.createClaim(sheet.id, {
             slot_id: claim.slot,
             qty: Number(claim.qty),
             note: claim.note,
             for: claim.onBehalf,
-        }));
-        if (added) {
+            if_short: ifShort,
+        });
+        setMessage(result.data ? '' : result.message || 'Something went wrong.');
+        setLeft(result.data ? 0 : result.open || 0);
+        if (result.data) {
             setClaim(emptyClaim);
         }
+        await load();
+        setIsSaving(false);
     };
 
     return (
@@ -161,7 +178,7 @@ const SignupPanel = ({eventId}: {eventId: string}) => {
             <Field label='Sign up for'>
                 <Select
                     value={claim.slot}
-                    onChange={(event, data) => setClaim({...claim, slot: data.value})}
+                    onChange={(event, data) => change({...claim, slot: data.value})}
                 >
                     <option value=''>Pick a slot</option>
                     {sheet.slots.map((slot) => (
@@ -177,26 +194,40 @@ const SignupPanel = ({eventId}: {eventId: string}) => {
                     type='number'
                     min={1}
                     value={claim.qty}
-                    onChange={(event, data) => setClaim({...claim, qty: data.value})}
+                    onChange={(event, data) => change({...claim, qty: data.value})}
                 />
             </Field>
             <Field label='Note (optional)'>
                 <Input
                     value={claim.note}
-                    onChange={(event, data) => setClaim({...claim, note: data.value})}
+                    onChange={(event, data) => change({...claim, note: data.value})}
                 />
             </Field>
             <Field label='For someone else (optional)'>
                 <Input
                     value={claim.onBehalf}
-                    onChange={(event, data) => setClaim({...claim, onBehalf: data.value})}
+                    onChange={(event, data) => change({...claim, onBehalf: data.value})}
                 />
             </Field>
             <div>{message}</div>
-            <Button
-                disabled={isSaving || !claim.slot}
-                onClick={save}
-            >Sign up</Button>
+            {left > 0 ? (
+                <div>
+                    <Button
+                        appearance='primary'
+                        disabled={isSaving}
+                        onClick={() => save('take')}
+                    >{`Take ${left}`}</Button>
+                    <Button
+                        disabled={isSaving}
+                        onClick={() => save('wait')}
+                    >Join the waitlist</Button>
+                </div>
+            ) : (
+                <Button
+                    disabled={isSaving || !claim.slot}
+                    onClick={() => save()}
+                >Sign up</Button>
+            )}
         </div>
     );
 };

@@ -10,6 +10,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/mattermost/mattermost/server/public/model"
@@ -42,6 +44,7 @@ func (p *Plugin) cardKinds() map[string]cardKind {
 		sheetCardKind:        &sheetCard{p},
 		sheetOrgCardKind:     &sheetOrganizerCard{p},
 		swapCardKind:         &swapCard{p},
+		eventCardKind:        &rsvpCard{p},
 		announcementCardKind: &announcementCard{p},
 	}
 }
@@ -115,7 +118,7 @@ func (p *Plugin) openForm(userID, triggerID, channelID, form string, dialog mode
 
 func (p *Plugin) handleForm(w http.ResponseWriter, userID string, request *model.SubmitDialogRequest, state map[string]string) {
 	form, channelID := state[contextForm], state[contextChannel]
-	if request.UserId != userID || (form != formPoll && form != formSheet) ||
+	if request.UserId != userID || !slices.Contains([]string{formPoll, formSheet, formEvent, formHousehold}, form) ||
 		!p.validSignature(state[contextSignature], contextDialog, form, channelID, userID) {
 		errorResponse(w, Forbidden)
 		return
@@ -137,6 +140,21 @@ func (p *Plugin) handleForm(w http.ResponseWriter, userID string, request *model
 	text := func(name string) string {
 		s, _ := request.Submission[name].(string)
 		return s
+	}
+	switch form {
+	case formEvent:
+		eventID, date, _ := strings.Cut(text(fieldEvent), "|")
+		if eventID == "" {
+			p.writeDialogResponse(w, map[string]string{fieldEvent: "Pick an event."}, nil)
+			return
+		}
+		problems, err := refused(p.shareEvent(userID, channelID, eventID, date))
+		p.writeDialogResponse(w, problems, err)
+		return
+	case formHousehold:
+		problems, err := p.saveHousehold(userID, text(fieldName), stringList(request.Submission[fieldMembers]))
+		p.writeDialogResponse(w, problems, err)
+		return
 	}
 	_, problems, err := p.createPoll(userID, channelID, pollInput{
 		Title:       text(fieldTitle),

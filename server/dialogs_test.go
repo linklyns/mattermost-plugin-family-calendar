@@ -81,6 +81,14 @@ func TestEveryDialogHasAnElement(t *testing.T) {
 	require.NoError(t, env.p.openForm("alice", "trigger", "chan1", formSheet,
 		sheetDialog(formSheet, []*model.PostActionOptions{{Text: "Dinner", Value: "event1"}})))
 
+	require.NoError(t, env.p.openForm("alice", "trigger", "chan1", formEvent,
+		eventDialog([]*model.PostActionOptions{{Text: "Dinner", Value: "event1|"}})))
+	require.NoError(t, env.p.openForm("alice", "trigger", "chan1", formHousehold, householdDialog("", []string{"alice"})))
+
+	// The event card's head count
+	require.NoError(t, env.p.rsvpDB().CreateEventCard(&EventCard{ID: "evc", EventID: "event1", ChannelID: "chan1"}))
+	show(&rsvpCard{env.p}, "alice", "evc", actionCount)
+
 	// The demo card
 	show(&demoCard{env.p}, "alice", "demo", demoNote)
 

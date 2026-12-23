@@ -509,6 +509,7 @@ func (p *Plugin) RemoveEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	deleteRows.Close()
+	p.eventChanged(eventId, existing)
 
 	apiResponse(w, map[string]interface{}{
 		"success": true,
@@ -641,6 +642,26 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		rows.Close()
 	}
 
+	answers := []struct {
+		Member string `db:"member"`
+		Status string `db:"status"`
+	}{}
+	answersSQL, answersArgs, answersErr := sq.Select("member", "status").From("calendar_members").
+		Where(sq.And{sq.Eq{"event": event.Id}, sq.NotEq{"status": ""}}).
+		PlaceholderFormat(p.GetDBPlaceholderFormat()).ToSql()
+	if answersErr == nil {
+		answersErr = tx.Select(&answers, answersSQL, answersArgs...)
+	}
+	if answersErr != nil {
+		p.API.LogError(answersErr.Error())
+		errorResponse(w, CantUpdateEvent)
+		return
+	}
+	status := map[string]string{}
+	for _, a := range answers {
+		status[a.Member] = a.Status
+	}
+
 	deleteBuilder := sq.Delete("calendar_members").Where(sq.Eq{"event": event.Id})
 	deleteSql, deleteArgs, deleteErr := deleteBuilder.PlaceholderFormat(p.GetDBPlaceholderFormat()).ToSql()
 	if deleteErr != nil {
@@ -659,9 +680,9 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(event.Attendees) > 0 {
-		attQueryBuilder := sq.Insert("calendar_members").Columns("event", "member")
+		attQueryBuilder := sq.Insert("calendar_members").Columns("event", "member", "status")
 		for _, userId := range event.Attendees {
-			attQueryBuilder = attQueryBuilder.Values(event.Id, userId)
+			attQueryBuilder = attQueryBuilder.Values(event.Id, userId, status[userId])
 		}
 		attUpdateSql, attArgs, _ := attQueryBuilder.PlaceholderFormat(p.GetDBPlaceholderFormat()).ToSql()
 		rows, errUpdateAtt := tx.Queryx(attUpdateSql, attArgs...)
@@ -682,6 +703,8 @@ func (p *Plugin) UpdateEvent(w http.ResponseWriter, r *http.Request) {
 		errorResponse(w, CantUpdateEvent)
 		return
 	}
+	p.seriesMoved(existing, &event)
+	p.eventChanged(event.Id, nil)
 
 	apiResponse(w, &event)
 }
