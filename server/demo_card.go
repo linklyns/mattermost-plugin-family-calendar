@@ -57,7 +57,7 @@ func (d *demoCard) HandleAction(userID string, card *Card, action, triggerID str
 	}
 }
 
-func (d *demoCard) HandleDialog(userID string, card *Card, submission map[string]interface{}) (map[string]string, error) {
+func (d *demoCard) HandleDialog(userID string, card *Card, _ string, submission map[string]interface{}) (map[string]string, error) {
 	note, _ := submission[demoNote].(string)
 	note = strings.TrimSpace(note)
 	if note == "" || utf8.RuneCountInString(note) > maxDemoNote {

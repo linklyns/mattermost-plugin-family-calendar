@@ -168,5 +168,5 @@ func (o *PollOption) label(loc *time.Location) string {
 	}
 	start := time.UnixMilli(o.Start).In(loc)
 	end := time.UnixMilli(o.End).In(loc)
-	return fmt.Sprintf("%s · %s – %s", start.Format("Mon, Jan 2"), start.Format("3:04 PM"), end.Format("3:04 PM MST"))
+	return fmt.Sprintf("%s · %s – %s", start.Format("Mon, Jan 2"), start.Format("3:04 PM"), end.Format("3:04 PM"))
 }

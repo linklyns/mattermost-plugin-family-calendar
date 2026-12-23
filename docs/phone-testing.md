@@ -69,15 +69,35 @@ Still on the phone as `bob`, in Town Square:
 5. Tap **Post poll**. The card shows one block per date.
 6. Tap **Yes**, then **If needed**, then **No** on a date. The counts change in place.
 7. On your computer as `alice`, tap **Yes** on one date. It gets the star, and the other says it
-   still needs alice.
-8. As `alice`, tap **Lock in**. You are told only bob can, because bob made the poll.
-9. On the phone as `bob`, tap **Lock in**, keep the suggested date and confirm. The buttons go away
-   and an announcement appears with **Add sign-up sheet** (which says it's coming soon).
-10. Open the web calendar and check the event is on that date.
+   still needs alice. The card has no Lock in button.
+8. On the phone as `bob`, open your direct message with **calendar**. The organizer card shows the
+   counts and has a Lock in button per date, plus **Close poll**.
+9. Tap a **Lock in** button. The form has **Announce in the channel**, switched on. Submit it; the
+   announcement appears in Town Square.
 
 **Reminder** (optional): make another poll with "Vote by" set to tomorrow, two or three minutes
 later than the time now. After that many minutes, people who haven't voted get a direct message
 from **calendar**.
+
+## Sign-up sheets
+
+Still as `bob`, after locking in a poll:
+
+1. On your organizer card, tap **Add sign-up sheet**, keep **Sunday dinner**, add the line
+   `Jobs: Bring chairs x2`, and post. The sheet appears in Town Square, and a second organizer card
+   in your direct message.
+2. Tap **Claim**, pick **Dessert**, add a note. Check the dialog is usable on your phone.
+3. As `alice` on your computer, claim **Dessert** too. alice is told they are on the waitlist.
+4. As `bob`, tap **My claims**, choose **Drop it**. alice moves off the waitlist and gets a message.
+5. As `bob`, claim **Drinks** for someone else (put a name in that box). As `alice`, tap **Swap**,
+   give up Dessert for Drinks. `bob` gets a request in the direct message: tap **Accept**.
+6. On your organizer card, tap **Message everyone**, then **Export CSV**, and open the file.
+7. Send `/family signup manage` in Town Square. The organizer card is posted again.
+8. Send `/family signup` to add a sheet to another of your events.
+9. On the web calendar, open the event: the sign-ups are under the description.
+
+**Reminder** (optional): make a poll with one date 48 hours and a few minutes from now, lock it in,
+add a sheet and claim something. A few minutes later you get the reminder.
 
 ## Afterwards
 

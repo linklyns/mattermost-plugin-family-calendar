@@ -15,7 +15,15 @@ type pollStore interface {
 	SetVote(optionID, userID, answer string) error
 	// Transition changes the status only if it is still from, and says whether it did.
 	Transition(id, from, to string) (bool, error)
-	SetLockedOption(id, optionID string) error
+	SetLocked(id, optionID, eventID string) error
+	// Close ends voting at the given time and records that the cards show it.
+	Close(id string, at int64) error
+	// DueClosures lists open polls past their deadline whose cards don't say so yet.
+	DueClosures(now int64) ([]string, error)
+	// MarkClosedShown says whether this call was the one that marked it.
+	MarkClosedShown(id string) (bool, error)
+	// OpenByCreator lists someone's unlocked polls in a channel.
+	OpenByCreator(userID, channelID string) ([]string, error)
 	// DueReminders lists open, unreminded polls whose deadline is in (now, until].
 	DueReminders(now, until int64) ([]string, error)
 	// MarkReminded says whether this call was the one that marked it.
@@ -75,7 +83,7 @@ func (s *sqlPollStore) Create(poll *Poll) error {
 
 func (s *sqlPollStore) Get(id string) (*Poll, error) {
 	query, args, err := s.builder().Select("id", "channel_id", "creator_id", "title", "description", "timezone",
-		"deadline", "must_attend", "status", "locked_option", "reminded", "created_at").
+		"deadline", "must_attend", "status", "locked_option", "reminded", "created_at", "closed_shown", "event_id").
 		From("family_polls").Where(sq.Eq{"id": id}).ToSql()
 	if err != nil {
 		return nil, err
@@ -93,6 +101,8 @@ func (s *sqlPollStore) Get(id string) (*Poll, error) {
 		LockedOption string `db:"locked_option"`
 		Reminded     bool   `db:"reminded"`
 		CreatedAt    int64  `db:"created_at"`
+		ClosedShown  bool   `db:"closed_shown"`
+		EventID      string `db:"event_id"`
 	}
 	if err = s.p.DB.Get(&row, query, args...); err != nil {
 		return nil, err
@@ -101,6 +111,7 @@ func (s *sqlPollStore) Get(id string) (*Poll, error) {
 		ID: row.ID, ChannelID: row.ChannelID, CreatorID: row.CreatorID, Title: row.Title,
 		Description: row.Description, Timezone: row.Timezone, Deadline: row.Deadline, Status: row.Status,
 		LockedOption: row.LockedOption, Reminded: row.Reminded, CreatedAt: row.CreatedAt,
+		ClosedShown: row.ClosedShown, EventID: row.EventID,
 	}
 	if err = json.Unmarshal([]byte(row.MustAttend), &poll.MustAttend); err != nil {
 		return nil, err
@@ -197,10 +208,47 @@ func (s *sqlPollStore) Transition(id, from, to string) (bool, error) {
 		Where(sq.And{sq.Eq{"id": id}, sq.Eq{"status": from}}))
 }
 
-func (s *sqlPollStore) SetLockedOption(id, optionID string) error {
+func (s *sqlPollStore) SetLocked(id, optionID, eventID string) error {
 	_, err := s.exec(s.builder().Update("family_polls").
-		Set("status", pollLocked).Set("locked_option", optionID).Where(sq.Eq{"id": id}))
+		Set("status", pollLocked).Set("locked_option", optionID).Set("event_id", eventID).Where(sq.Eq{"id": id}))
 	return err
+}
+
+func (s *sqlPollStore) Close(id string, at int64) error {
+	_, err := s.exec(s.builder().Update("family_polls").
+		Set("deadline", at).Set("closed_shown", true).Where(sq.Eq{"id": id}))
+	return err
+}
+
+func (s *sqlPollStore) DueClosures(now int64) ([]string, error) {
+	query, args, err := s.builder().Select("id").From("family_polls").
+		Where(sq.And{
+			sq.Eq{"status": pollOpen}, sq.Eq{"closed_shown": false},
+			sq.Gt{"deadline": 0}, sq.LtOrEq{"deadline": now},
+		}).ToSql()
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	err = s.p.DB.Select(&ids, query, args...)
+	return ids, err
+}
+
+func (s *sqlPollStore) MarkClosedShown(id string) (bool, error) {
+	return s.exec(s.builder().Update("family_polls").Set("closed_shown", true).
+		Where(sq.And{sq.Eq{"id": id}, sq.Eq{"closed_shown": false}}))
+}
+
+func (s *sqlPollStore) OpenByCreator(userID, channelID string) ([]string, error) {
+	query, args, err := s.builder().Select("id").From("family_polls").
+		Where(sq.And{sq.Eq{"creator_id": userID}, sq.Eq{"channel_id": channelID}, sq.Eq{"status": pollOpen}}).
+		OrderBy("created_at").ToSql()
+	if err != nil {
+		return nil, err
+	}
+	ids := []string{}
+	err = s.p.DB.Select(&ids, query, args...)
+	return ids, err
 }
 
 func (s *sqlPollStore) DueReminders(now, until int64) ([]string, error) {

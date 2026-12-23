@@ -18,8 +18,6 @@ const (
 	actionYes      = "yes"
 	actionIfNeeded = "maybe"
 	actionNo       = "no"
-	actionLock     = "lockin"
-	actionSignup   = "signup"
 
 	fieldOption = "option"
 
@@ -55,6 +53,7 @@ func (p *Plugin) pollContent(poll *Poll) CardContent {
 	loc := poll.location()
 	cache := map[string]string{}
 	locked := poll.Status == pollLocked
+	closed := !locked && poll.votingClosed(time.Now())
 
 	lines := []string{}
 	if poll.Description != "" {
@@ -68,17 +67,19 @@ func (p *Plugin) pollContent(poll *Poll) CardContent {
 		if o := poll.option(poll.LockedOption); o != nil {
 			lines = append(lines, ":lock: **Locked in: "+o.label(loc)+"**")
 		}
+	case closed:
+		lines = append(lines, "**Voting closed**")
 	case poll.Deadline > 0:
-		lines = append(lines, "Vote by "+time.UnixMilli(poll.Deadline).In(loc).Format("Mon, Jan 2 at 3:04 PM MST"))
+		lines = append(lines, "Vote by "+time.UnixMilli(poll.Deadline).In(loc).Format("Mon, Jan 2 at 3:04 PM"))
+	}
+	if poll.hasTimes() {
+		lines = append(lines, "_"+timesIn(loc)+"_")
 	}
 
 	content := CardContent{
 		Title: "When works for you? " + safeText(poll.Title),
 		Text:  strings.Join(lines, "\n"),
 		Color: colorPoll,
-	}
-	if !locked {
-		content.Buttons = []CardButton{{ID: actionLock, Label: "Lock in"}}
 	}
 
 	best := poll.best()
@@ -110,6 +111,11 @@ func (p *Plugin) pollContent(poll *Poll) CardContent {
 				{ID: actionNo + o.ID, Label: "No"},
 			}
 		}
+		if closed {
+			for i := range section.Buttons {
+				section.Buttons[i].Style, section.Buttons[i].Disabled = "default", true
+			}
+		}
 		content.Sections = append(content.Sections, section)
 	}
 	return content
@@ -127,7 +133,7 @@ func parseVote(action string) (answer, optionID string, ok bool) {
 	return "", "", false
 }
 
-func (c *pollCard) HandleAction(userID string, card *Card, action, triggerID string) (string, error) {
+func (c *pollCard) HandleAction(userID string, card *Card, action, _ string) (string, error) {
 	p := c.p
 	p.cardLock.Lock()
 	defer p.cardLock.Unlock()
@@ -139,12 +145,10 @@ func (c *pollCard) HandleAction(userID string, card *Card, action, triggerID str
 	if poll.Status != pollOpen {
 		return "This poll is already locked in.", nil
 	}
-
-	if action == actionLock {
-		if userID != poll.CreatorID {
-			return "Only " + safeText(p.displayName(poll.CreatorID)) + ", who made this poll, can lock it in.", nil
-		}
-		return "", p.openDialog(userID, triggerID, card, lockDialog(poll))
+	// Cards posted before the organizer card still have a Lock in button.
+	if action == "lockin" {
+		p.redrawCard(pollCardKind, poll.ID, p.pollContent(poll))
+		return "Locking in has moved to your direct message with the calendar bot. Use `/family poll manage`.", nil
 	}
 
 	answer, optionID, ok := parseVote(action)
@@ -152,48 +156,30 @@ func (c *pollCard) HandleAction(userID string, card *Card, action, triggerID str
 	if !ok || option == nil {
 		return "", fmt.Errorf("unknown poll action %q", action)
 	}
-	if poll.Deadline > 0 && time.Now().UnixMilli() > poll.Deadline {
+	if poll.votingClosed(time.Now()) {
 		return "Voting on this poll has closed.", nil
 	}
 	if err := p.pollDB().SetVote(optionID, userID, answer); err != nil {
 		return "", err
 	}
 	option.Votes[userID] = answer
-	return "", p.UpdateCard(card, p.pollContent(poll))
+	if err := p.UpdateCard(card, p.pollContent(poll)); err != nil {
+		return "", err
+	}
+	p.redrawCard(pollOrgCardKind, poll.ID, p.pollOrganizerContent(poll))
+	return "", nil
 }
 
-func lockDialog(poll *Poll) model.Dialog {
-	loc := poll.location()
-	choices := []*model.PostActionOptions{}
-	for _, o := range poll.ranked() {
-		choices = append(choices, &model.PostActionOptions{
-			Text:  fmt.Sprintf("%s (score %d)", o.label(loc), o.score()),
-			Value: o.ID,
-		})
-	}
-	return model.Dialog{
-		CallbackId:  actionLock,
-		Title:       "Lock in a date",
-		SubmitLabel: "Lock in",
-		Elements: []model.DialogElement{{
-			DisplayName: "Date", Name: fieldOption, Type: "select",
-			Options: choices, Default: choices[0].Value,
-			HelpText: "Best first. This adds it to the calendar.",
-		}},
-	}
-}
-
-func (c *pollCard) HandleDialog(userID string, card *Card, submission map[string]interface{}) (map[string]string, error) {
-	optionID, _ := submission[fieldOption].(string)
-	return c.p.lockPoll(userID, card, optionID)
+func (c *pollCard) HandleDialog(string, *Card, string, map[string]interface{}) (map[string]string, error) {
+	return nil, errors.New("the poll card has no dialog")
 }
 
 // lockPoll turns one option into a calendar event and announces it.
-func (p *Plugin) lockPoll(userID string, card *Card, optionID string) (map[string]string, error) {
+func (p *Plugin) lockPoll(userID, pollID, optionID string, announce bool) (map[string]string, error) {
 	p.cardLock.Lock()
 	defer p.cardLock.Unlock()
 
-	poll, err := p.pollDB().Get(card.RefID)
+	poll, err := p.pollDB().Get(pollID)
 	if err != nil {
 		return nil, err
 	}
@@ -228,17 +214,17 @@ func (p *Plugin) lockPoll(userID string, card *Card, optionID string) (map[strin
 		return nil, err
 	}
 
-	if err := p.pollDB().SetLockedOption(poll.ID, option.ID); err != nil {
+	if err := p.pollDB().SetLocked(poll.ID, option.ID, event.Id); err != nil {
 		return nil, err
 	}
-	poll.Status, poll.LockedOption = pollLocked, option.ID
+	poll.Status, poll.LockedOption, poll.EventID = pollLocked, option.ID, event.Id
 
 	// The event exists now, so failing to post about it must not look like a failure.
-	if err := p.UpdateCard(card, p.pollContent(poll)); err != nil {
-		p.API.LogError("can't redraw a locked poll", "error", err.Error())
-	}
-	if _, err := p.CreateCard(poll.ChannelID, announcementCardKind, poll.ID, p.announcement(poll, option)); err != nil {
-		p.API.LogError("can't announce a locked poll", "error", err.Error())
+	p.redrawPoll(poll)
+	if announce {
+		if _, err := p.CreateCard(poll.ChannelID, announcementCardKind, poll.ID, p.announcement(poll, option)); err != nil {
+			p.API.LogError("can't announce a locked poll", "error", err.Error())
+		}
 	}
 	return nil, nil
 }
@@ -290,20 +276,49 @@ func (p *Plugin) announcement(poll *Poll, option *PollOption) CardContent {
 	if coming := append(option.voters(answerYes), option.voters(answerIfNeeded)...); len(coming) > 0 {
 		text += "\nComing: " + p.names(map[string]string{}, coming)
 	}
-	return CardContent{
-		Title:   ":tada: " + safeText(poll.Title) + " is set",
-		Text:    text,
-		Color:   colorBest,
-		Buttons: []CardButton{{ID: actionSignup, Label: "Add sign-up sheet", Style: "primary"}},
+	if option.Date == "" {
+		text += "\n_" + timesIn(poll.location()) + "_"
 	}
+	return CardContent{Title: ":tada: " + safeText(poll.Title) + " is set", Text: text, Color: colorBest}
 }
 
 type announcementCard struct{ p *Plugin }
 
+// Announcements posted before this had an "Add sign-up sheet" button.
 func (a *announcementCard) HandleAction(string, *Card, string, string) (string, error) {
-	return "Sign-up sheets are coming soon.", nil
+	return "Use `/family signup` to add a sign-up sheet.", nil
 }
 
-func (a *announcementCard) HandleDialog(string, *Card, map[string]interface{}) (map[string]string, error) {
+func (a *announcementCard) HandleDialog(string, *Card, string, map[string]interface{}) (map[string]string, error) {
 	return nil, errors.New("the announcement has no dialog")
+}
+
+// closePolls redraws polls whose deadline has passed.
+func (p *Plugin) closePolls(now time.Time) {
+	defer p.recoverPanic("closing polls", nil)
+
+	ids, err := p.pollDB().DueClosures(now.UnixMilli())
+	if err != nil {
+		p.API.LogError("can't look for polls to close", "error", err.Error())
+		return
+	}
+	for _, id := range ids {
+		func() {
+			p.cardLock.Lock()
+			defer p.cardLock.Unlock()
+			if mine, err := p.pollDB().MarkClosedShown(id); err != nil || !mine {
+				return
+			}
+			poll, err := p.pollDB().Get(id)
+			if err != nil {
+				p.API.LogError("can't close a poll", "error", err.Error())
+				return
+			}
+			p.redrawPoll(poll)
+		}()
+	}
+}
+
+func (poll *Poll) hasTimes() bool {
+	return poll.Deadline > 0 || slices.ContainsFunc(poll.Options, func(o *PollOption) bool { return o.Date == "" })
 }

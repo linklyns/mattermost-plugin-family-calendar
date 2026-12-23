@@ -61,6 +61,7 @@ import {closeEventModal, eventSelected, updateMembersAddedInEvent, updateSelecte
 import {getMembersAddedInEvent, getSelectedEventTime, selectIsOpenEventModal, selectSelectedEvent} from 'selectors';
 import {ApiClient} from 'client';
 
+import SignupPanel from './signup-panel';
 import RepeatEventCustom from './repeat-event';
 
 import CalendarRef from './calendar';
@@ -828,6 +829,7 @@ const EventModalComponent = () => {
                                 </div>
 
                             </div>
+                            {selectedEvent?.event?.id && <SignupPanel eventId={selectedEvent.event.id as string}/>}
                             <Toaster toasterId={toasterId}/>
                         </DialogContent>
                         <RemoveEventButton/>

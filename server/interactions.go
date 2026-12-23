@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -28,13 +29,19 @@ type cardKind interface {
 	// triggerID lets it open a dialog.
 	HandleAction(userID string, card *Card, action, triggerID string) (reply string, err error)
 	// HandleDialog takes a submitted dialog. fieldErrors keeps the dialog open.
-	HandleDialog(userID string, card *Card, submission map[string]interface{}) (fieldErrors map[string]string, err error)
+	// callbackID says which of the kind's dialogs this is. It comes from the client, so
+	// each dialog checks permissions itself.
+	HandleDialog(userID string, card *Card, callbackID string, submission map[string]interface{}) (fieldErrors map[string]string, err error)
 }
 
 func (p *Plugin) cardKinds() map[string]cardKind {
 	return map[string]cardKind{
 		demoCardKind:         &demoCard{p},
 		pollCardKind:         &pollCard{p},
+		pollOrgCardKind:      &pollOrganizerCard{p},
+		sheetCardKind:        &sheetCard{p},
+		sheetOrgCardKind:     &sheetOrganizerCard{p},
+		swapCardKind:         &swapCard{p},
 		announcementCardKind: &announcementCard{p},
 	}
 }
@@ -72,6 +79,15 @@ func (p *Plugin) openDialog(userID, triggerID string, card *Card, dialog model.D
 	}
 	dialog.State = string(state)
 
+	return p.showDialog(triggerID, dialog)
+}
+
+// showDialog is the only way a dialog reaches Mattermost. The mobile app can't submit
+// one without elements ("No values to submit"), so none may be shown.
+func (p *Plugin) showDialog(triggerID string, dialog model.Dialog) error {
+	if len(dialog.Elements) == 0 {
+		return fmt.Errorf("dialog %q has no elements", dialog.Title)
+	}
 	if appErr := p.API.OpenInteractiveDialog(model.OpenDialogRequest{
 		TriggerId: triggerID,
 		URL:       "/plugins/" + PluginId + dialogPath,
@@ -94,19 +110,12 @@ func (p *Plugin) openForm(userID, triggerID, channelID, form string, dialog mode
 		return err
 	}
 	dialog.State = string(state)
-	if appErr := p.API.OpenInteractiveDialog(model.OpenDialogRequest{
-		TriggerId: triggerID,
-		URL:       "/plugins/" + PluginId + dialogPath,
-		Dialog:    dialog,
-	}); appErr != nil {
-		return appErr
-	}
-	return nil
+	return p.showDialog(triggerID, dialog)
 }
 
 func (p *Plugin) handleForm(w http.ResponseWriter, userID string, request *model.SubmitDialogRequest, state map[string]string) {
 	form, channelID := state[contextForm], state[contextChannel]
-	if request.UserId != userID || form != formPoll ||
+	if request.UserId != userID || (form != formPoll && form != formSheet) ||
 		!p.validSignature(state[contextSignature], contextDialog, form, channelID, userID) {
 		errorResponse(w, Forbidden)
 		return
@@ -117,6 +126,12 @@ func (p *Plugin) handleForm(w http.ResponseWriter, userID string, request *model
 	}
 	if !p.canStartPoll(userID, channelID) {
 		errorResponse(w, Forbidden)
+		return
+	}
+	if form == formSheet {
+		eventID, _ := request.Submission[fieldEvent].(string)
+		problems, err := p.submitSheet(userID, channelID, eventID, request.Submission)
+		p.writeDialogResponse(w, problems, err)
 		return
 	}
 	text := func(name string) string {
@@ -130,12 +145,7 @@ func (p *Plugin) handleForm(w http.ResponseWriter, userID string, request *model
 		Deadline:    text(fieldDeadline),
 		MustAttend:  stringList(request.Submission[fieldMustAttend]),
 	}, time.Now())
-	response := &model.SubmitDialogResponse{Errors: problems}
-	if err != nil {
-		p.API.LogError("can't create a poll", "error", err.Error())
-		response.Error = "Sorry, that didn't work. Please try again."
-	}
-	writeJSON(w, response)
+	p.writeDialogResponse(w, problems, err)
 }
 
 func (p *Plugin) handlePostAction(w http.ResponseWriter, r *http.Request) {
@@ -212,10 +222,23 @@ func (p *Plugin) handleDialog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fieldErrors, err := kind.HandleDialog(userID, card, request.Submission)
+	fieldErrors, err := kind.HandleDialog(userID, card, request.CallbackId, request.Submission)
+	p.writeDialogResponse(w, fieldErrors, err)
+}
+
+// dialogMessage is an error to show the person above the form, keeping it open.
+type dialogMessage string
+
+func (m dialogMessage) Error() string { return string(m) }
+
+func (p *Plugin) writeDialogResponse(w http.ResponseWriter, fieldErrors map[string]string, err error) {
 	response := &model.SubmitDialogResponse{Errors: fieldErrors}
-	if err != nil {
-		p.API.LogError("card dialog failed", "kind", card.Kind, "error", err.Error())
+	var message dialogMessage
+	switch {
+	case errors.As(err, &message):
+		response.Error = string(message)
+	case err != nil:
+		p.API.LogError("dialog failed", "error", err.Error())
 		response.Error = "Sorry, that didn't work. Please try again."
 	}
 	writeJSON(w, response)

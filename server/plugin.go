@@ -42,7 +42,8 @@ type Plugin struct {
 	secret     []byte
 
 	// polls overrides the database poll store in tests.
-	polls pollStore
+	polls   pollStore
+	signups signupStore
 
 	// cardLock serializes changes to cards.
 	cardLock sync.Mutex

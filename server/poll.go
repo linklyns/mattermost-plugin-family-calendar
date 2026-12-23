@@ -5,6 +5,7 @@ package main
 import (
 	"slices"
 	"sort"
+	"time"
 )
 
 const (
@@ -31,6 +32,8 @@ type Poll struct {
 	Status       string
 	LockedOption string
 	Reminded     bool
+	ClosedShown  bool   // the cards already say voting has closed
+	EventID      string // once locked in
 	CreatedAt    int64
 	Options      []*PollOption
 }
@@ -42,6 +45,11 @@ type PollOption struct {
 	Date  string // YYYY-MM-DD for an all-day option
 	Sort  int
 	Votes map[string]string // user id to answer
+}
+
+// votingClosed is true once the deadline has passed or the creator closed the poll.
+func (poll *Poll) votingClosed(now time.Time) bool {
+	return poll.Deadline > 0 && now.UnixMilli() >= poll.Deadline
 }
 
 func (poll *Poll) option(id string) *PollOption {

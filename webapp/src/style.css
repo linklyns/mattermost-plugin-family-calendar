@@ -843,3 +843,17 @@ table {
     display: flex;
     flex-wrap: wrap;
 }
+
+.signup-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 16px;
+}
+
+.signup-claim {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-left: 12px;
+}
