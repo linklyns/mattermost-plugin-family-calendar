@@ -335,7 +335,7 @@ func (c *sheetCard) HandleAction(userID string, card *Card, action, triggerID st
 				textElement(fieldNote, "Note", "", "Grandma's rolls", ""),
 				textElement(fieldFor, "For someone else", "", "Their name", "Leave empty if it's you."),
 				{
-					Name: fieldIfShort, DisplayName: "If there isn't enough left", Type: "select", Optional: true,
+					Name: fieldIfShort, DisplayName: "If not enough is left", Type: "select", Optional: true,
 					HelpText: "Only needed if you ask for more than is open.",
 					Options: []*model.PostActionOptions{
 						{Text: "Take what's left", Value: shortTake}, {Text: "Join the waitlist", Value: shortWait},

@@ -130,8 +130,8 @@ github.com/mattermost/ldap v0.0.0-20231116144001-0f480c025956 h1:Y1Tu/swM31pVwwb
 github.com/mattermost/ldap v0.0.0-20231116144001-0f480c025956/go.mod h1:SRl30Lb7/QoYyohYeVBuqYvvmXSZJxZgiV3Zf6VbxjI=
 github.com/mattermost/logr/v2 v2.0.26 h1:2ic2yFJT5GcHuA4pkh99InTirwcSZWbzyiCHl5w/3TQ=
 github.com/mattermost/logr/v2 v2.0.26/go.mod h1:Qb9f3ZWUa1cwKPYnAunXk5FBDBNCb6vogQDnsEjOyuM=
-github.com/mattermost/mattermost/server/public v0.6.1 h1:xRF1GyWtzdHtd3pkCzu6+eB26JiNlsGYvDaIugRaKPw=
-github.com/mattermost/mattermost/server/public v0.6.1/go.mod h1:I3Dlp7Tr80eImqMDvAmVSI4yH0iW/rlw6XRIsJSp+A4=
+github.com/mattermost/mattermost/server/public v0.3.1 h1:yKHRtDpyRQvHDhsWijASgEZxAWDsJYhn0SGygsE/RRs=
+github.com/mattermost/mattermost/server/public v0.3.1/go.mod h1:QnF/1Evlh7e3G8ifwut7Q5Joy/t4oHYNcDoyBTYuXho=
 github.com/mattn/go-colorable v0.1.9/go.mod h1:u6P/XSegPjTcexA+o6vUJrdnUu04hMope9wVRipJSqc=
 github.com/mattn/go-colorable v0.1.12/go.mod h1:u5H1YNBxpqRaxsYJYSkiCWKzEfiAb1Gb520KVy5xxl4=
 github.com/mattn/go-colorable v0.1.16 h1:+2YjeAe7xP1OQbZW1jERPWWCDLlNqFNCvjiqGiAt84A=

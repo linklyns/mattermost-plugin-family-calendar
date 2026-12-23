@@ -108,6 +108,11 @@ func TestEveryDialogHasAnElement(t *testing.T) {
 	env.poll.Status, env.poll.EventID = pollLocked, "event1"
 	show(&pollOrganizerCard{env.p}, "alice", env.poll.ID, actionNewSheet)
 
+	// The production server's limits, which newer servers have since raised.
+	for title, dialog := range opened {
+		assert.NoError(t, dialog.IsValid(), title)
+	}
+
 	// sheetDialog is also used without an event list, from the organizer card.
 	assert.NotEmpty(t, sheetDialog(actionNewSheet, nil).Elements)
 

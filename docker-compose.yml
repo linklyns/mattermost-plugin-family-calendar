@@ -1,16 +1,18 @@
-# Local development only. The database password comes from .env (not committed);
+# Local development only, matched to production: Mattermost 11.7 ESR and PostgreSQL 18.
+# The database password comes from .env (not committed);
 # `make dev-up` creates one if it is missing.
 name: family-calendar-dev
 
 services:
   postgres:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: mmuser
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run make dev-up to create .env}
       POSTGRES_DB: mattermost
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      # PostgreSQL 18 images keep their data in a per-version folder under here.
+      - postgres18-data:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U mmuser -d mattermost"]
       interval: 3s
@@ -18,7 +20,7 @@ services:
       retries: 20
 
   mattermost:
-    image: mattermost/mattermost-team-edition:11.11
+    image: mattermost/mattermost-team-edition:11.7.17
     platform: linux/amd64
     depends_on:
       postgres:
@@ -34,16 +36,17 @@ services:
       MM_PLUGINSETTINGS_ENABLE: "true"
       MM_PLUGINSETTINGS_ENABLEUPLOADS: "true"
     volumes:
-      - mattermost-config:/mattermost/config
-      - mattermost-data:/mattermost/data
-      - mattermost-logs:/mattermost/logs
-      - mattermost-plugins:/mattermost/plugins
-      - mattermost-client-plugins:/mattermost/client/plugins
+      - mattermost117-config:/mattermost/config
+      - mattermost117-data:/mattermost/data
+      - mattermost117-logs:/mattermost/logs
+      - mattermost117-plugins:/mattermost/plugins
+      - mattermost117-client-plugins:/mattermost/client/plugins
 
+# Named for the versions they hold: a server can't open data a newer one has written.
 volumes:
-  postgres-data:
-  mattermost-config:
-  mattermost-data:
-  mattermost-logs:
-  mattermost-plugins:
-  mattermost-client-plugins:
+  postgres18-data:
+  mattermost117-config:
+  mattermost117-data:
+  mattermost117-logs:
+  mattermost117-plugins:
+  mattermost117-client-plugins:

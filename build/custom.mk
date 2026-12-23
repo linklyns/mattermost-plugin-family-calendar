@@ -29,3 +29,19 @@ dev-install:
 	docker compose cp dist/$(BUNDLE_NAME) mattermost:/tmp/$(BUNDLE_NAME)
 	docker compose exec -T mattermost mmctl --local plugin add --force /tmp/$(BUNDLE_NAME)
 	docker compose exec -T mattermost mmctl --local plugin enable $(PLUGIN_ID)
+
+## Creates the Family team and the test users alice (admin), bob and dana. Their password
+## is in dev-accounts.local, which is made if missing and never committed.
+.PHONY: dev-seed
+dev-seed: dev-accounts.local
+	@. ./dev-accounts.local; mm="docker compose exec -T mattermost mmctl --local"; \
+	$$mm team create --name family --display-name Family >/dev/null 2>&1 || true; \
+	for u in alice bob dana; do \
+		admin=; test $$u = alice && admin=--system-admin; \
+		$$mm user create --email $$u@example.test --username $$u --password "$$DEV_PASSWORD" --email-verified $$admin >/dev/null 2>&1 || true; \
+		$$mm team users add family $$u >/dev/null || exit 1; \
+		echo "ready: $$u"; \
+	done
+
+dev-accounts.local:
+	printf "# Local dev server only. alice (system admin), bob, dana: team Family.\nDEV_PASSWORD='Dev-%s-9!'\n" "$$(openssl rand -hex 6)" > $@

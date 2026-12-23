@@ -21,6 +21,33 @@ Most family members use the Mattermost **mobile** app, which can't show webapp p
 (vote, claim, RSVP) must work through **bot posts with interactive buttons and interactive dialogs**.
 The web calendar page is a bonus.
 
+## Production (never use APIs from later versions)
+
+- Mattermost **Team Edition 11.7 ESR**, pinned to **11.7.17**. It stays on the ESR track, not 12.x.
+- PostgreSQL 18 with pgvector.
+- Team `the-parentals`. The channel `calendaring` is synced with Google.
+- **Never use an API, hook, model field, webapp registry call or dialog/message feature added after
+  11.7.** `go.mod` pins `server/public` v0.3.1 (the 11.7 release) in both modules; don't upgrade it.
+  `min_server_version` is 11.7.0 and the dev stack runs 11.7.17.
+- 11.7 limits dialog titles and field labels to **24 characters** (newer servers allow more).
+  `server/dialogs_test.go` checks every dialog against these limits.
+- The bundle holds Linux builds only, and must stay well under 100 MB (about 18 MB now).
+
+## Architecture rules
+
+- **Service layer.** All poll, sign-up, RSVP and event logic lives in functions that take the acting
+  user's id and plain values, and that HTTP handlers, slash commands, button actions and dialogs all
+  call. Handlers only parse requests and format replies. Permission checks belong in the service.
+  This is so a future Family AI plugin (`com.lincolnlyons.familyai`) can call the same functions.
+  - That plugin will use plugin-to-plugin HTTP endpoints (`API.PluginHTTP`). Such an endpoint must
+    require `Mattermost-Plugin-ID` to be `com.lincolnlyons.familyai` (the server strips that header
+    from outside requests), take the person being acted for explicitly, and leave the permission
+    check to the service. This is the one exception to "the acting user is the header" below.
+  - Not there yet: none of those endpoints exist, and event create, update and delete still live in
+    the HTTP handlers (`event.go`) and separately in CalDAV (`caldav.go`). Move them into a service
+    before adding to them.
+- **Never depend on the Mattermost Agents plugin** (`mattermost-ai`): its tool calls need a license.
+
 ## Architecture (already in place)
 
 - Go server with a gorilla/mux REST API (`server/api.go`)
@@ -131,6 +158,7 @@ Needs Go (see `go.mod`), Node 22 (`.nvmrc`) with npm, golangci-lint 2.x, and Doc
 | `make dev-up` | Starts Mattermost Team Edition and Postgres (`docker-compose.yml`) at http://localhost:8065 |
 | `make dist` | Builds the plugin bundle into `dist/` |
 | `make dev-install` | Installs and enables the built bundle on the dev server, using local mode |
+| `make dev-seed` | Creates the Family team and the test users `alice`, `bob`, `dana` |
 | `make dev-down` | Stops the dev server and keeps its data |
 | `docker compose down -v` | Stops the dev server and **deletes** its data |
 | `go test ./server/...` | Server tests |
@@ -143,7 +171,7 @@ Needs Go (see `go.mod`), Node 22 (`.nvmrc`) with npm, golangci-lint 2.x, and Doc
 - The database password is in `.env`, created by `make dev-up` and not committed.
 - Postgres is not published to the host. Use `docker compose exec postgres psql -U mmuser mattermost`.
 - The Mattermost image is amd64 only; on Apple silicon it runs under emulation.
-- First run: open http://localhost:8065 and create the first account (it becomes system admin).
+- First run: `make dev-up`, `make dev-seed`, `make dist`, `make dev-install`.
 
 ## Access rules
 
@@ -177,5 +205,5 @@ Phase 1 (2026-12-23) fixed the problems found in upstream during setup. Still op
 - The webapp has almost no tests (only the manifest), so check UI changes by hand.
 - `build/` still uses the starter template's module path.
 
-Test accounts on the local server (`alice`, `bob`, `carol`, `dana`) and their password are noted in
+Test accounts on the local server (`alice`, `bob`, `dana`) and their password are noted in
 `dev-accounts.local`, which is not committed.
