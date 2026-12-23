@@ -29,6 +29,25 @@ The web calendar page is a bonus.
 - A background ticker (`server/background.go`)
 - A React webapp registered with `registerProduct('/calendar')` (`webapp/src/index.tsx`)
 
+## Pull requests
+
+Pull requests ALWAYS target `linklyns/mattermost-plugin-family-calendar`, never the upstream
+`dmitrijkir` repository. Run `gh repo set-default linklyns/mattermost-plugin-family-calendar` once per
+clone, and pass `--repo linklyns/mattermost-plugin-family-calendar --base main` to every
+`gh pr create`.
+
+## Interaction layer
+
+- `/family` is the family command (`server/family_command.go`).
+- Family actions are bot "cards": create with `CreateCard`, redraw with `UpdateCard`
+  (`server/cards.go`, table `family_cards`). Never post a second card for a change.
+- Button taps and dialogs arrive in `server/interactions.go`. To add a kind of card, implement
+  `cardKind` and register it in `cardKinds` (`server/demo_card.go` is the example). Open dialogs with
+  `openDialog`.
+- The acting user is the `Mattermost-User-Id` header, never an id from the request body. Cards check
+  that the user can read the channel; each feature checks anything more it needs.
+- Show anything a person typed with `safeText`.
+
 ## Conventions
 
 - New tables are prefixed `family_`.
@@ -41,6 +60,7 @@ Needs Go (see `go.mod`), Node 22 (`.nvmrc`) with npm, golangci-lint 2.x, and Doc
 
 | Command | What it does |
 |---|---|
+| `make dev-up-lan` | Same, but reachable from a phone on your network (see `docs/phone-testing.md`) |
 | `make dev-up` | Starts Mattermost Team Edition and Postgres (`docker-compose.yml`) at http://localhost:8065 |
 | `make dist` | Builds the plugin bundle into `dist/` |
 | `make dev-install` | Installs and enables the built bundle on the dev server, using local mode |
@@ -63,8 +83,9 @@ Needs Go (see `go.mod`), Node 22 (`.nvmrc`) with npm, golangci-lint 2.x, and Doc
 Keep these when adding endpoints (`server/access.go`):
 
 - Only the owner can update or delete an event. The owner can always read it.
-- Others can read a channel event if they are in the channel, a team event if they are in the team,
-  and a private event if they are an attendee.
+- Anyone listed as an attendee can read it, even from outside its channel or team (family invites).
+- Otherwise others can read a channel event if they are in the channel, and a team event if they are
+  in the team.
 - An event someone may not see answers 404; one they may see but not change answers 403.
 - Free/busy times are returned only for users who share a team with the requester.
 - Every HTTP handler and background job recovers from panics (`server/recover.go`).
@@ -74,9 +95,13 @@ Keep these when adding endpoints (`server/access.go`):
 Phase 1 (2026-12-23) fixed the problems found in upstream during setup. Still open:
 
 - Reminders are plain text with no buttons, so nothing can be done from them on mobile.
+- `/family poll`, `signup` and `mine` are stubs.
+- `/family demo` is a test command; remove it once a real card exists.
 - The webapp is built on `mattermost-redux` 5.33, which is no longer maintained. It brings in
   dependencies with known vulnerabilities (`npm audit --omit=dev`: 2 critical, 1 high, 5 moderate)
-  and one fetched from GitHub over git.
+  and one fetched from GitHub over git. Checked 2026-12-23: none of the vulnerable code is in
+  `webapp/dist/main.js` (only `form-data`'s two-line browser stub), so they affect installs and
+  builds, not the people using the plugin.
 - On a first visit to `/calendar`, "New event" opens with both times at 00:00. Picking a time slot
   on the calendar fills them in.
 - The webapp has almost no tests (only the manifest), so check UI changes by hand.

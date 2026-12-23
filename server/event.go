@@ -128,8 +128,7 @@ func (p *Plugin) GetUserEventsUTC(
 	}
 	defer rows.Close()
 
-	userTeams, _ := p.GetUserTeams(userId)
-	userChannels, _ := p.GetUserChannels(userId)
+	filter := p.newListFilter(userId)
 
 	addedEvent := map[string]bool{}
 	for rows.Next() {
@@ -157,15 +156,7 @@ func (p *Plugin) GetUserEventsUTC(
 			eventDb.End = eventDb.End.In(userLocation)
 		}
 
-		if eventDb.Owner != userId && eventDb.Visibility == VisibilityChannel && eventDb.Channel == nil {
-			continue
-		}
-
-		if eventDb.Owner != userId && eventDb.Visibility == VisibilityChannel && !contains[string](userChannels, *eventDb.Channel) {
-			continue
-		}
-
-		if eventDb.Owner != userId && eventDb.Visibility == VisibilityTeam && !contains[string](userTeams, eventDb.Team) {
+		if !filter.canView(&eventDb) {
 			continue
 		}
 

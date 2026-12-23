@@ -337,8 +337,7 @@ func (p *Plugin) GetUserEventsForICalUTC(
 	}
 	defer rows.Close()
 
-	userTeams, _ := p.GetUserTeams(userId)
-	userChannels, _ := p.GetUserChannels(userId)
+	filter := p.newListFilter(userId)
 
 	addedEvent := map[string]bool{}
 	for rows.Next() {
@@ -353,15 +352,7 @@ func (p *Plugin) GetUserEventsForICalUTC(
 			continue
 		}
 
-		if eventDb.Visibility == VisibilityChannel && eventDb.Channel == nil {
-			continue
-		}
-
-		if eventDb.Visibility == VisibilityChannel && !contains(userChannels, *eventDb.Channel) {
-			continue
-		}
-
-		if eventDb.Visibility == VisibilityTeam && !contains(userTeams, eventDb.Team) {
+		if !filter.canView(&eventDb) {
 			continue
 		}
 

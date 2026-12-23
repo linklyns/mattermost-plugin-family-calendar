@@ -36,6 +36,13 @@ type Plugin struct {
 
 	DB    *sqlx.DB
 	BotId string
+
+	// secret signs button and dialog data. See actionSecret.
+	secretLock sync.Mutex
+	secret     []byte
+
+	// cardLock serializes changes to cards.
+	cardLock sync.Mutex
 }
 
 func (p *Plugin) SetDB(db *sqlx.DB) {
@@ -88,6 +95,9 @@ func (p *Plugin) OnActivate() error {
 	}
 
 	if err = p.API.RegisterCommand(command); err != nil {
+		return err
+	}
+	if err = p.API.RegisterCommand(createFamilyCommand()); err != nil {
 		return err
 	}
 
