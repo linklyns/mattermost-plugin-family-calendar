@@ -120,9 +120,10 @@ As `bob` on the phone, in Town Square:
 
 1. In Town Square, send `/family calendar`. Only you see the list, grouped by day, with head counts
    and what is still needed.
-2. Tap an event's button, then **Open the card** in the reply. Check the link opens on your phone and
-   the RSVP buttons work there.
-3. Send `/family calendar month`.
+2. Tap an event's title. It should jump to its card inside the app, and the RSVP buttons work there.
+   An event with no card in your channels gets one in your direct message with **calendar**.
+3. Go back and send `/family calendar month`. (Tapping the list anywhere but a link dismisses it;
+   that's how the app treats private messages.)
 
 ## Sheet from the web form
 

@@ -19,6 +19,7 @@ func newAgendaEnv(t *testing.T) (*signupEnv, *memoryRSVPs, time.Time) {
 	channel := "chan1"
 	env.signups.events["event1"].Visibility, env.signups.events["event1"].Channel = VisibilityChannel, &channel
 	env.api.On("GetUser", "bob").Return(&model.User{Id: "bob", Timezone: map[string]string{"manualTimezone": "UTC"}}, nil)
+	env.api.On("GetUser", mock.Anything).Return(&model.User{Id: "alice", Username: "alice"}, nil).Maybe()
 	env.api.On("GetTeamsForUser", mock.Anything).Return([]*model.Team{{Id: "team1"}}, nil).Maybe()
 	env.api.On("GetChannelsForTeamForUser", "team1", mock.Anything, false).Return([]*model.Channel{{Id: "chan1"}}, nil).Maybe()
 	// bob's channels, read from the database each time access is checked.
@@ -59,13 +60,14 @@ func TestAgendaDetail(t *testing.T) {
 	assert.NotContains(t, detail, "Sign-ups", "the sheet belongs to its channel")
 }
 
-func TestOpenEventCard(t *testing.T) {
+func TestEventCardLink(t *testing.T) {
 	env, rsvps, _ := newAgendaEnv(t)
 	team := &model.Team{Id: "team1", Name: "family"}
 	env.api.On("GetTeam", "team1").Return(team, nil)
 	env.api.On("GetChannel", "chan1").Return(&model.Channel{Id: "chan1", TeamId: "team1"}, nil)
-	env.api.On("GetChannelMember", "chan1", "bob").Return(&model.ChannelMember{}, nil)
+	env.api.On("GetChannel", "dm-carol").Return(&model.Channel{Id: "dm-carol"}, nil)
 	env.api.On("GetPost", "post1").Return(&model.Post{Id: "post1", ChannelId: "chan1"}, nil)
+	event := env.signups.events["event1"]
 	// Use up the environment's "there is no card" answers first.
 	for range 20 {
 		_, err := env.p.cardByRef(eventCardKind, "none")
@@ -74,16 +76,27 @@ func TestOpenEventCard(t *testing.T) {
 	env.db.ExpectQuery("FROM family_cards").WillReturnRows(
 		sqlmock.NewRows([]string{"id", "post_id", "channel_id", "kind", "ref_id"}).AddRow("c1", "post1", "chan1", eventCardKind, "evc"))
 
-	reply, err := env.p.openEventCard("bob", "chan1", "team1", "event1", "")
+	link, err := env.p.eventCardLink("bob", "chan1", "team1", event, "")
 	require.NoError(t, err)
-	assert.Contains(t, reply, "http://chat.example/family/pl/post1")
+	assert.Equal(t, "http://chat.example/family/pl/post1", link)
 	assert.Len(t, rsvps.cards, 1, "an existing card is linked, not copied")
 
-	env.api.On("GetTeamsForUser", "mallory").Return([]*model.Team{}, nil).Maybe()
-	env.signups.events["event1"].Visibility = VisibilityPrivate
-	reply, err = env.p.openEventCard("mallory", "chan1", "team1", "event1", "")
+	// carol is not in the card's channel, so gets a copy from the bot.
+	event.Visibility, event.Attendees = VisibilityPrivate, []string{"carol"}
+	env.api.On("GetChannelMember", "chan2", "carol").Return(nil, &model.AppError{StatusCode: 404}).Maybe()
+	rsvps.cards[0].ChannelID = "chan2"
+	env.expectCards(1)
+	link, err = env.p.eventCardLink("carol", "chan1", "team1", event, "")
 	require.NoError(t, err)
-	assert.Contains(t, reply, "no longer on your calendar")
+	require.Len(t, rsvps.cards, 2)
+	assert.Equal(t, "dm-carol", rsvps.cards[1].ChannelID)
+	require.NotEmpty(t, env.posts)
+	assert.Equal(t, "http://chat.example/family/pl/newpost", link)
+
+	env.api.On("GetTeamsForUser", "mallory").Return([]*model.Team{}, nil).Maybe()
+	link, err = env.p.eventCardLink("mallory", "chan1", "team1", event, "")
+	require.NoError(t, err)
+	assert.Empty(t, link, "no link to an event they may not see")
 }
 
 func TestPrivateCardFollowsAccess(t *testing.T) {
@@ -114,15 +127,17 @@ func TestAgendaListsEventsByDay(t *testing.T) {
 	// Anything else the calendar query reads comes back empty.
 	env.db.ExpectQuery("FROM calendar_events").WillReturnRows(sqlmock.NewRows(agendaColumns))
 
-	response := env.p.executeAgenda(&model.CommandArgs{UserId: "bob"}, "", now)
+	team := &model.Team{Id: "team1", Name: "family"}
+	env.api.On("GetTeam", "team1").Return(team, nil)
+	env.api.On("GetChannel", "dm-bob").Return(&model.Channel{Id: "dm-bob"}, nil)
+	env.expectCards(1)
+
+	response := env.p.executeAgenda(&model.CommandArgs{UserId: "bob", ChannelId: "chan1", TeamId: "team1"}, "", now)
 
 	assert.Equal(t, model.CommandResponseTypeEphemeral, response.ResponseType)
 	assert.Contains(t, response.Text, "Next 7 days")
-	require.Len(t, response.Attachments, 1)
-	day := response.Attachments[0]
-	assert.Equal(t, "Sunday, Jan 10", day.Title)
-	assert.Contains(t, day.Text, "**5:00 PM – 7:00 PM** Dinner\nGoing 2\nStill needed: ")
-	require.Len(t, day.Actions, 1)
-	assert.Equal(t, "Dinner", day.Actions[0].Name)
-	assert.Equal(t, "event1", day.Actions[0].Integration.Context[contextEventID])
+	assert.Empty(t, response.Attachments, "a private post must have no buttons")
+	require.NotEmpty(t, env.posts)
+	assert.Contains(t, response.Text, "##### Sunday, Jan 10\n**5:00 PM – 7:00 PM** "+
+		"[Dinner](http://chat.example/family/pl/newpost)\nGoing 2\nStill needed: ")
 }

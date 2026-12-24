@@ -1,13 +1,12 @@
 package main
 
 // `/family calendar`: the calendar as a phone can show it. The agenda is private to the
-// person who asked, and each event has a button that opens its card.
+// person who asked, and each event's title is a link to its card. It has no buttons: the
+// mobile app removes a private (ephemeral) post when its body is tapped.
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"sort"
 	"strings"
@@ -17,14 +16,9 @@ import (
 )
 
 const (
-	agendaPath     = "/agenda/open"
 	agendaWeek     = "week"
 	agendaMonth    = "month"
 	agendaMaxLines = 30
-	agendaLabelLen = 30
-
-	contextEventID    = "event_id"
-	contextOccurrence = "occurrence_date"
 )
 
 type agendaEntry struct {
@@ -109,7 +103,7 @@ func (p *Plugin) executeAgenda(args *model.CommandArgs, option string, now time.
 	default:
 		return ephemeral("Use `/family calendar week` or `/family calendar month`.")
 	}
-	response, err := p.agenda(args.UserId, heading, days, now)
+	response, err := p.agenda(args, heading, days, now)
 	if err != nil {
 		p.API.LogError("can't list the calendar", "error", err.Error())
 		return ephemeral("Sorry, I couldn't read the calendar.")
@@ -117,7 +111,8 @@ func (p *Plugin) executeAgenda(args *model.CommandArgs, option string, now time.
 	return response
 }
 
-func (p *Plugin) agenda(userID, heading string, days int, now time.Time) (*model.CommandResponse, error) {
+func (p *Plugin) agenda(args *model.CommandArgs, heading string, days int, now time.Time) (*model.CommandResponse, error) {
+	userID := args.UserId
 	user, appErr := p.API.GetUser(userID)
 	if appErr != nil {
 		return nil, appErr
@@ -147,19 +142,11 @@ func (p *Plugin) agenda(userID, heading string, days int, now time.Time) (*model
 		entries = entries[:agendaMaxLines]
 	}
 
-	day, lines := "", []string{}
-	var current *model.MessageAttachment
-	flush := func() {
-		if current != nil {
-			current.Text = strings.Join(lines, "\n\n")
-			response.Attachments = append(response.Attachments, current)
-		}
-	}
-	for i, e := range entries {
+	day := ""
+	for _, e := range entries {
 		if d := e.start.Format("Monday, Jan 2"); d != day {
-			flush()
-			day, lines = d, []string{}
-			current = &model.MessageAttachment{Title: d, Fallback: d, Color: colorEvent}
+			day = d
+			response.Text += "\n\n##### " + d
 		}
 		when := "All day"
 		if !allDay(e.start, e.end) {
@@ -169,23 +156,16 @@ func (p *Plugin) agenda(userID, heading string, days int, now time.Time) (*model
 		if err != nil {
 			return nil, err
 		}
-		lines = append(lines, "**"+when+"** "+safeText(e.event.Title)+"\n"+detail)
-
-		label := []rune(e.event.Title)
-		if len(label) > agendaLabelLen {
-			label = append(label[:agendaLabelLen], '…')
+		title := safeText(e.event.Title)
+		link, err := p.eventCardLink(userID, args.ChannelId, args.TeamId, e.event, e.occurrence)
+		if err != nil {
+			// The rest of the calendar is still worth showing.
+			p.API.LogError("can't link an event card", "error", err.Error())
+		} else if link != "" {
+			title = "[" + title + "](" + link + ")"
 		}
-		current.Actions = append(current.Actions, &model.PostAction{
-			Id:   fmt.Sprintf("open%d", i),
-			Type: model.PostActionTypeButton,
-			Name: string(label),
-			Integration: &model.PostActionIntegration{
-				URL:     "/plugins/" + PluginId + agendaPath,
-				Context: map[string]interface{}{contextEventID: e.event.Id, contextOccurrence: e.occurrence},
-			},
-		})
+		response.Text += "\n**" + when + "** " + title + "\n" + detail
 	}
-	flush()
 	return response, nil
 }
 
@@ -224,42 +204,39 @@ func (p *Plugin) cardPostFor(userID, channelID, eventID, occurrence string) (*mo
 	return nil, nil
 }
 
-// openEventCard links to the card, posting one in the person's direct message with the
-// bot if there is none they can see.
-func (p *Plugin) openEventCard(userID, channelID, teamID, eventID, occurrence string) (string, error) {
-	event, err := p.signupDB().Event(eventID)
-	if errors.Is(err, EventNotFound) || (err == nil && !p.canViewEvent(userID, event)) {
-		return "That event is no longer on your calendar.", nil
-	}
-	if err != nil {
-		return "", err
+// eventCardLink is the permalink to the card for one occurrence. If there is none the
+// person can see, it first posts one in their direct message with the bot. It is empty
+// for an event they may not see.
+func (p *Plugin) eventCardLink(userID, channelID, teamID string, event *Event, occurrence string) (string, error) {
+	if !p.canViewEvent(userID, event) {
+		return "", nil
 	}
 
-	// Two quick taps must not post two cards.
+	// Asking twice at once must not post two cards.
 	p.agendaLock.Lock()
 	defer p.agendaLock.Unlock()
 
-	post, err := p.cardPostFor(userID, channelID, eventID, occurrence)
+	post, err := p.cardPostFor(userID, channelID, event.Id, occurrence)
 	if err != nil {
 		return "", err
 	}
-	sent := ""
-	if post == nil {
+	postID, cardChannel := "", ""
+	if post != nil {
+		postID, cardChannel = post.Id, post.ChannelId
+	} else {
 		direct, appErr := p.API.GetDirectChannel(userID, p.BotId)
 		if appErr != nil {
 			return "", appErr
 		}
-		if err := p.postEventCard(userID, direct.Id, event, occurrence); err != nil {
+		card, err := p.postEventCard(userID, direct.Id, event, occurrence)
+		if err != nil {
 			return "", err
 		}
-		if post, err = p.cardPostFor(userID, direct.Id, eventID, occurrence); err != nil || post == nil {
-			return "I sent the card to your direct message with **calendar**.", err
-		}
-		sent = "I sent the card to your direct message with **calendar**. "
+		postID, cardChannel = card.PostID, direct.Id
 	}
 
 	// A direct message has no team of its own; the link uses the one they are in.
-	if channel, appErr := p.API.GetChannel(post.ChannelId); appErr == nil && channel.TeamId != "" {
+	if channel, appErr := p.API.GetChannel(cardChannel); appErr == nil && channel.TeamId != "" {
 		teamID = channel.TeamId
 	}
 	team, appErr := p.API.GetTeam(teamID)
@@ -270,26 +247,5 @@ func (p *Plugin) openEventCard(userID, channelID, teamID, eventID, occurrence st
 	if url := p.API.GetConfig().ServiceSettings.SiteURL; url != nil {
 		site = strings.TrimRight(*url, "/")
 	}
-	return sent + "[Open the card for " + safeText(event.Title) + "](" + site + "/" + team.Name + "/pl/" + post.Id + ")", nil
-}
-
-func (p *Plugin) handleAgendaOpen(w http.ResponseWriter, r *http.Request) {
-	userID := r.Header.Get(userIDHeader)
-	if userID == "" {
-		errorResponse(w, NotAuthorizedError)
-		return
-	}
-	var request model.PostActionIntegrationRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxRequestBytes)).Decode(&request); err != nil {
-		errorResponse(w, InvalidRequestParams)
-		return
-	}
-	eventID, _ := request.Context[contextEventID].(string)
-	occurrence, _ := request.Context[contextOccurrence].(string)
-	reply, err := p.openEventCard(userID, request.ChannelId, request.TeamId, eventID, occurrence)
-	if err != nil {
-		p.API.LogError("can't open an event card", "error", err.Error())
-		reply = "Sorry, I couldn't open that card."
-	}
-	writeJSON(w, &model.PostActionIntegrationResponse{EphemeralText: reply})
+	return site + "/" + team.Name + "/pl/" + postID, nil
 }

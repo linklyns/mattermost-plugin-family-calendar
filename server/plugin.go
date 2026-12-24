@@ -46,7 +46,7 @@ type Plugin struct {
 	signups signupStore
 	rsvps   rsvpStore
 
-	// agendaLock stops two taps on the agenda posting two cards.
+	// agendaLock stops two agendas posting the same card twice.
 	agendaLock sync.Mutex
 
 	// cardLock serializes changes to cards.

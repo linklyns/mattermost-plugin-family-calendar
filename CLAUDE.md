@@ -79,6 +79,14 @@ clone, and pass `--repo linklyns/mattermost-plugin-family-calendar --base main` 
   "Announce in the channel". `showDialog` refuses an empty one, and `server/dialogs_test.go` builds
   every dialog: add new ones there.
 
+### No buttons on ephemeral posts
+
+The mobile app removes an ephemeral ("only visible to you") post when its body is tapped, so a
+button there is easy to lose along with the whole message, and a button's reply arrives as yet
+another ephemeral post. Never put buttons or menus on one. Link to the card by permalink
+(`https://<site>/<team>/pl/<post_id>`, see `eventCardLink`), or post a card in the person's direct
+message with the bot (`postPrivateCard`).
+
 ### Shared cards only show buttons everyone can use
 
 A channel post looks the same to everyone, and the mobile app can't render per-user post
@@ -132,9 +140,10 @@ Export CSV, and whatever comes next.
 - Cards link to Google Calendar's template URL and to `/ics/{cardID}`, which needs no login and is
   protected by a signature (`server/calendar_links.go`).
 
-`/family calendar [week|month]` (`server/agenda.go`) is the phone's calendar: a private agenda with a
-button per event. A button links to a card in a channel the person belongs to, or posts them their
-own in the bot's direct message, which stops showing details if they lose access to the event.
+`/family calendar [week|month]` (`server/agenda.go`) is the phone's calendar: a private agenda
+where each title is a permalink to the event's card. It uses a card in a channel the person belongs
+to, or else posts them their own in the bot's direct message while building the list (reused after
+that), which stops showing details if they lose access to the event.
 
 ## Keeping cards current
 

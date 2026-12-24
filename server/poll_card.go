@@ -225,7 +225,7 @@ func (p *Plugin) lockPoll(userID, pollID, optionID string, announce bool) (map[s
 	// The event exists now, so failing to post about it must not look like a failure.
 	p.redrawPoll(poll)
 	if announce {
-		if err := p.postEventCard(userID, poll.ChannelID, event, ""); err != nil {
+		if _, err := p.postEventCard(userID, poll.ChannelID, event, ""); err != nil {
 			p.API.LogError("can't announce a locked poll", "error", err.Error())
 		}
 	}

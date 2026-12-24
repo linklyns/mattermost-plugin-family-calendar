@@ -61,20 +61,19 @@ func countText(adults, kids int) string {
 }
 
 // postEventCard asks a channel who is coming to one occurrence of an event.
-func (p *Plugin) postEventCard(userID, channelID string, event *Event, occurrence string) error {
+func (p *Plugin) postEventCard(userID, channelID string, event *Event, occurrence string) (*Card, error) {
 	card := &EventCard{
 		ID: model.NewId(), EventID: event.Id, Occurrence: occurrence,
 		ChannelID: channelID, CreatedBy: userID, Title: event.Title,
 	}
 	if err := p.rsvpDB().CreateEventCard(card); err != nil {
-		return err
+		return nil, err
 	}
 	content, err := p.eventContent(card, "")
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = p.CreateCard(channelID, eventCardKind, card.ID, content)
-	return err
+	return p.CreateCard(channelID, eventCardKind, card.ID, content)
 }
 
 // shareEvent posts the card for someone's own event.
@@ -92,7 +91,8 @@ func (p *Plugin) shareEvent(userID, channelID, eventID, occurrence string) error
 	if _, ok := occurrenceStart(event.Start, event.Recurrence, p.userLocation(event.Owner), occurrence); !ok {
 		return ruleError("The event doesn't happen on that date.")
 	}
-	return p.postEventCard(userID, channelID, event, occurrence)
+	_, err = p.postEventCard(userID, channelID, event, occurrence)
+	return err
 }
 
 // eventContent draws the card. removedTitle is set when the event has just been deleted.
